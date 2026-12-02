@@ -41,6 +41,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "estado": "#0b0d11",
         "exito": "#2ecc71",
         "estrella": "#f5b301",
+        "diente": "#0ea5e9",
+        "peligro": "#ef4444",
+        "boton_nodo_texto": "#ffffff",
     },
     "claro": {
         "nombre": "Claro",
@@ -65,6 +68,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "estado": "#d5dce6",
         "exito": "#1e9e55",
         "estrella": "#d99a00",
+        "diente": "#0284c7",
+        "peligro": "#dc2626",
+        "boton_nodo_texto": "#ffffff",
     },
 }
 TEMA_POR_DEFECTO = "oscuro"

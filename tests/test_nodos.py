@@ -64,7 +64,9 @@ def test_editor_cambia_todo_y_vuelve_al_formato_del_1(app):
     assert nodo.texto == "Comprar café" and nodo.completado and nodo.fijado and nodo.tiempo == 25
     assert nodo.dificultad == 7 and nodo.color_propio.name() == "#e74c3c" and nodo.dientes == 1
     assert not nodo.flags() & nodo.GraphicsItemFlag.ItemIsMovable  # fijado: no se arrastra
-    assert nodo.rect().height() == alto_antes + ALTO_INDICADORES  # fila de íconos
+    # fila de íconos y, debajo, la minipestaña del diente
+    assert len(nodo.pestanias) == 1 and nodo.alto_pestanias > 0
+    assert nodo.rect().height() > alto_antes + ALTO_INDICADORES
     assert "grano" in nodo.toolTip()
 
     archivo = mapa_a_v1(escena.a_dict(), "Prueba")

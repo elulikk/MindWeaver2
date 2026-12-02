@@ -335,6 +335,7 @@ class DialogoNodo(QDialog):
         parent: QWidget | None = None,
         pestania: str | None = None,
         nuevo_diente: bool = False,
+        diente: int | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("editorNodo")
@@ -372,6 +373,9 @@ class DialogoNodo(QDialog):
             self.pestanias.setCurrentIndex(2)
         if nuevo_diente:
             self.dientes.agregar()
+        elif diente is not None and 0 <= diente < len(self.dientes.dientes):
+            self.dientes.lista.setCurrentRow(diente)  # el diente de la minipestaña que se clickeó
+            self.dientes.contenido.setFocus()
         else:
             self.editor.texto.setFocus()
         for widget in self.findChildren(QWidget):
