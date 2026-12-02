@@ -87,7 +87,7 @@ PALETA_NODOS: list[tuple[str, str]] = [
 PLANTILLA_QSS = """
 QWidget { color: %(texto)s; font-family: "Segoe UI", "Inter", sans-serif; font-size: 9pt; }
 QMainWindow, QWidget#raizVentana { background: %(fondo)s; }
-QWidget#raizVentana { border: 1px solid %(borde)s; }
+QWidget#raizVentana[borde="qss"] { border: 1px solid %(borde)s; }
 
 /* --- Ribbon --- */
 QTabWidget#ribbon { background: %(fondo)s; }
@@ -117,7 +117,7 @@ QWidget#esquinaLogo, QWidget#esquinaTitulo { background: transparent; }
 QLabel#tituloApp { font-weight: bold; font-size: 9pt; color: %(texto)s; }
 QLabel#tituloAppVersion { color: %(texto_suave)s; font-size: 8pt; }
 QPushButton#btnTituloMin, QPushButton#btnTituloMax, QPushButton#btnTituloCerrar {
-    background: transparent; border: none; min-width: 42px; max-width: 42px; min-height: 30px; border-radius: 0px;
+    background: transparent; border: none; border-radius: 4px; padding: 0px;
 }
 QPushButton#btnTituloMin:hover, QPushButton#btnTituloMax:hover { background: %(hover)s; }
 QPushButton#btnTituloCerrar:hover { background: #e81123; }
