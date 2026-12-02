@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 ## [Sin publicar]
 
 ### ✨ Agregado
+- 📝 **Editor de nodo** (doble clic, Enter o MAPA › Abrir nodo), con todo lo que el nodo tenía en MindWeaver 1: título, **descripción en Markdown** con barra de formato (negrita, cursiva, tachado, subrayado, cita, enlace, listas, tareas, tabla, código, línea, título; Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+K) y modos Editar / Dividir / Vista previa; color (paleta, otro color o sin color), dificultad de 1 a 10 estrellas, tiempo estimado, completado, fijado, lógica de entrada (Y / O), orden de exportación y sus conexiones. Las flechas ◀ ▶ van al padre y a los hijos guardando al pasar. Ctrl+Enter guarda y cierra; si cancelás con cambios, pregunta.
+- 🦷 **Dientes** dentro del editor: archivos de texto pegados al nodo (scripts, notas, configs) que se crean, renombran (la extensión elige el ícono), editan, quitan y exportan a un archivo. Son los mismos del 1 y viajan en el archivo.
+- 🖱️ **Menús de clic derecho**: en un nodo (abrir, editar texto, agregar hijo / hermano / diente, conectar con otro nodo, completado, fijado, color, dificultad, copiar texto, eliminar), en varios nodos a la vez (completado, fijado, color y dificultad para todos), en una conexión (insertar un nodo en el medio, inalámbrica / con cable, eliminar) y en el lienzo vacío (nuevo nodo ahí, hijo de la idea central, seleccionar todo, ordenar, encuadrar).
+- 🔗 **Conectar nodos a mano**: desde el menú o MAPA › Conectar nodos, una línea punteada sigue al mouse hasta el nodo que cliquees (Escape cancela). Sirve también para los nodos sueltos.
+- ✓ En el lienzo, cada nodo muestra abajo sus datos: ✓ completado, 📌 fijado, 📝 tiene descripción, 🦷 dientes y ⏱ minutos. Los nodos fijados no se pueden arrastrar.
+- 🎀 Ribbon: botones Abrir nodo, Completado (Ctrl+Espacio), Fijar y Conectar nodos.
 - 📂 **Abrir y guardar mapas** (Ctrl+O, Ctrl+S, Ctrl+Shift+S, o arrastrando el `.json` a la ventana), **compatibles con MindWeaver 1**: abre lo que exporta el 1 y guarda en su mismo formato, así el archivo sirve en las dos versiones. Nada se pierde: descripciones, colores, puertos, «dientes» y dibujos viajan intactos.
 - 🖼️ Los dibujos del 1 (textos, flechas, rectángulos y elipses) se ven en el lienzo; las conexiones inalámbricas, punteadas; los nodos con color propio llevan una franja de ese color y la descripción aparece al pasar el mouse.
 - 🧩 **Plantillas** (MAPA › Desde plantilla, Ctrl+Shift+N): lluvia de ideas, proyecto, FODA, semana, estudio, el ejemplo del café del 1 y un **mapa gigante** de los nodos que quieras para probar el rendimiento.
@@ -13,6 +19,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - ⌨️ Mientras escribís en un nodo: Tab termina y crea un hijo, Ctrl+Enter crea un hermano.
 
 ### 🔧 Cambiado
+- 🖱️ El doble clic en un nodo ahora abre su editor; para cambiar solo el texto en el lienzo, F2 (o clic derecho › Editar texto).
+- 🎯 Las conexiones se pueden clickear aunque el mouse no esté justo sobre la línea.
 - ⚡ Rendimiento para mapas grandes: alejados, los nodos se dibujan simplificados; se cachean como imagen; el lienzo crece solo y el zoom llega más lejos (1%). 3000 nodos se arman en ~1 s y se mueven fluidos.
 - 📝 Los textos largos de los nodos se cortan en varias líneas.
 

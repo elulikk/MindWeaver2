@@ -39,6 +39,8 @@ TEMAS: dict[str, dict[str, str]] = {
         "icono_titulo": "#dcdcdc",
         "barra_pestanias": "#171b23",
         "estado": "#0b0d11",
+        "exito": "#2ecc71",
+        "estrella": "#f5b301",
     },
     "claro": {
         "nombre": "Claro",
@@ -61,9 +63,26 @@ TEMAS: dict[str, dict[str, str]] = {
         "icono_titulo": "#333333",
         "barra_pestanias": "#e4e9ef",
         "estado": "#d5dce6",
+        "exito": "#1e9e55",
+        "estrella": "#d99a00",
     },
 }
 TEMA_POR_DEFECTO = "oscuro"
+
+# Colores que se le pueden dar a un nodo (son datos del mapa, no del tema: viajan en el archivo).
+PALETA_NODOS: list[tuple[str, str]] = [
+    ("Rojo", "#e74c3c"),
+    ("Naranja", "#f39c12"),
+    ("Amarillo", "#f1c40f"),
+    ("Verde", "#2ecc71"),
+    ("Turquesa", "#1abc9c"),
+    ("Celeste", "#3498db"),
+    ("Azul", "#3f51b5"),
+    ("Violeta", "#9b59b6"),
+    ("Rosa", "#e84393"),
+    ("Marrón", "#a0522d"),
+    ("Gris", "#95a5a6"),
+]
 
 PLANTILLA_QSS = """
 QWidget { color: %(texto)s; font-family: "Segoe UI", "Inter", sans-serif; font-size: 9pt; }
@@ -152,6 +171,46 @@ QMenu::item { padding: 5px 22px 5px 14px; border-radius: 3px; }
 QMenu::item:selected { background: %(acento_suave)s; }
 QMenu::item:disabled { color: %(texto_suave)s; }
 QMenu::separator { height: 1px; background: %(borde)s; margin: 4px 6px; }
+QPlainTextEdit, QSpinBox, QComboBox {
+    background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 4px; padding: 3px 6px;
+    selection-background-color: %(acento_suave)s; selection-color: %(texto)s;
+}
+QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus, QLineEdit:focus { border: 1px solid %(acento)s; }
+QComboBox QAbstractItemView { background: %(panel)s; border: 1px solid %(borde)s; selection-background-color: %(acento_suave)s; }
+QCheckBox { spacing: 6px; }
+QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %(borde)s; border-radius: 3px; background: %(fondo)s; }
+QCheckBox::indicator:hover { border: 1px solid %(acento)s; }
+QCheckBox::indicator:checked { background: %(acento)s; border: 1px solid %(acento)s; }
+QSplitter::handle { background: %(borde)s; }
+
+/* --- Editor de nodo --- */
+QLineEdit#tituloNodo { font-size: 13pt; font-weight: bold; padding: 5px 8px; }
+QTabWidget#pestaniasNodo::pane { border: 1px solid %(borde)s; border-radius: 4px; top: -1px; background: %(panel)s; }
+QTabWidget#pestaniasNodo > QTabBar::tab {
+    background: transparent; color: %(texto_suave)s; padding: 6px 14px; border: 1px solid transparent;
+    border-bottom: 2px solid transparent; margin-right: 2px;
+}
+QTabWidget#pestaniasNodo > QTabBar::tab:hover:!selected { color: %(texto)s; background: %(hover)s; }
+QTabWidget#pestaniasNodo > QTabBar::tab:selected { color: %(texto)s; border-bottom: 2px solid %(acento)s; font-weight: bold; }
+QToolButton[variant="formato"] {
+    border: 1px solid transparent; border-radius: 4px; padding: 3px 6px; background: transparent; min-width: 18px;
+}
+QToolButton[variant="formato"]:hover { background: %(hover)s; border: 1px solid %(borde)s; }
+QToolButton[variant="formato"]:checked { background: %(acento_suave)s; border: 1px solid %(acento)s; }
+QToolButton[variant="estrella"] { border: none; background: transparent; font-size: 13pt; padding: 0px; color: %(borde)s; }
+QToolButton[variant="estrella"]:hover { color: %(texto_suave)s; }
+QToolButton[variant="estrella"][activa="true"] { color: %(estrella)s; }
+QToolButton[variant="navegar"] {
+    border: 1px solid %(borde)s; border-radius: 4px; padding: 4px 8px; background: %(panel_alto)s;
+}
+QToolButton[variant="navegar"]:hover { border: 1px solid %(acento)s; }
+QToolButton[variant="navegar"]:disabled { color: %(texto_suave)s; border: 1px solid %(panel_alto)s; }
+QToolButton#botonColorNodo { border: 1px solid %(borde)s; border-radius: 4px; padding: 3px 8px; background: %(panel_alto)s; }
+QToolButton#botonColorNodo:hover { border: 1px solid %(acento)s; }
+QLabel#ayudaSuave { color: %(texto_suave)s; font-size: 8pt; }
+QListWidget#listaDientes { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 4px; padding: 3px; outline: none; }
+QListWidget#listaDientes::item { padding: 5px 6px; border-radius: 3px; }
+QListWidget#listaDientes::item:selected { background: %(acento_suave)s; color: %(texto)s; }
 QToolTip { background: %(panel)s; color: %(texto)s; border: 1px solid %(borde)s; padding: 4px; }
 QGraphicsView { border: none; }
 QProgressBar { border: 1px solid %(borde)s; border-radius: 4px; background: %(fondo)s; text-align: center; }

@@ -41,6 +41,7 @@ from mindweaver2.modules.mapa.formato_v1 import (
     escribir_archivo,
     leer_archivo,
 )
+from mindweaver2.modules.mapa.lienzo import NodoMapa
 from mindweaver2.modules.mapa.plantillas import NODOS_MAPA_GIGANTE, PLANTILLAS, Plantilla
 from mindweaver2.ui.dialogos import DialogoPlantillas, dialogo_actualizacion, dialogo_atajos, dialogo_novedades
 from mindweaver2.ui.marco import MarcoVentana
@@ -58,7 +59,8 @@ DISPOSICION_RIBBON = [
         [
             ("Archivo", ["archivo.abrir", "archivo.guardar", "archivo.guardar_como", "mapa.plantilla"]),
             ("Pestañas", ["mapa.nuevo", "mapa.duplicar", "mapa.renombrar", "mapa.cerrar", "mapa.reabrir"]),
-            ("Nodos", ["nodo.hijo", "nodo.hermano", "nodo.editar", "nodo.eliminar"]),
+            ("Nodos", ["nodo.hijo", "nodo.hermano", "nodo.abrir", "nodo.editar", "nodo.eliminar"]),
+            ("Estado", ["nodo.completado", "nodo.fijar", "nodo.conectar"]),
         ],
     ),
     DefinicionPestania(
@@ -152,7 +154,15 @@ class VentanaPrincipal(QMainWindow):
         r("nodo.hijo", "Agregar\nhijo", "🌱", self._en_escena(lambda e: e.agregar_hijo()), "Tab", "Agrega un nodo hijo al elegido")
         r("nodo.hermano", "Agregar\nhermano", "🌿", self._en_escena(lambda e: e.agregar_hermano()),
           ["Ctrl+Return", "Ctrl+Enter"], "Agrega un nodo al lado del elegido")
+        r("nodo.abrir", "Abrir\nnodo", "📝", self._abrir_nodo, None,
+          "Abre el editor del nodo: descripción, color, dificultad, tiempo, dientes… (doble clic o Enter)")
         r("nodo.editar", "Editar\ntexto", "✍️", self._editar_nodo, "F2", "Edita el texto del nodo elegido")
+        r("nodo.completado", "Completado", "✔️", lambda: self._alternar_dato("isComplete"), "Ctrl+Space",
+          "Marca o desmarca los nodos elegidos como completados")
+        r("nodo.fijar", "Fijar", "📌", lambda: self._alternar_dato("isPinned"), None,
+          "Fija los nodos elegidos para que no se muevan (o los suelta)")
+        r("nodo.conectar", "Conectar\nnodos", "🔗", self._conectar_nodo, None,
+          "Conecta el nodo elegido con el próximo nodo que cliquees")
         r("nodo.eliminar", "Eliminar", "🗑️", self._eliminar_nodos, "Delete", "Borra los nodos elegidos con su rama")
         r("vista.acercar", "Acercar", "🔍", self._en_vista(lambda v: v.acercar()), ["Ctrl++", "Ctrl+="])
         r("vista.alejar", "Alejar", "🔎", self._en_vista(lambda v: v.alejar()), "Ctrl+-")
@@ -192,6 +202,29 @@ class VentanaPrincipal(QMainWindow):
         nodo = escena.seleccionado() if escena else None
         if nodo is not None:
             nodo.etiqueta.empezar_edicion()
+
+    def _abrir_nodo(self) -> None:
+        vista = self.area.vista_actual()
+        if vista is not None and not vista.abrir_nodo():
+            self.barra_estado.showMessage("Elegí un nodo para abrirlo.", 3000)
+
+    def _alternar_dato(self, clave: str) -> None:
+        escena = self.area.escena_actual()
+        if escena is None:
+            return
+        elegidos = [n for n in escena.selectedItems() if isinstance(n, NodoMapa)]
+        if elegidos:
+            escena.cambiar_dato(elegidos, clave, not all(bool(n.extra.get(clave)) for n in elegidos))
+
+    def _conectar_nodo(self) -> None:
+        vista = self.area.vista_actual()
+        nodo = vista.escena.seleccionado() if vista else None
+        if nodo is None:
+            self.barra_estado.showMessage("Elegí el nodo desde el que querés conectar.", 3000)
+            return
+        vista.empezar_conexion(nodo)
+        vista.setFocus()
+        self.barra_estado.showMessage("Cliqueá el nodo a conectar (Escape cancela).", 6000)
 
     def _eliminar_nodos(self) -> None:
         escena = self.area.escena_actual()

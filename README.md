@@ -42,11 +42,14 @@ Doble clic en `INICIAR_MINDWEAVER2.bat`, o:
 | Cerrar mapa / reabrir el último cerrado | Ctrl+W (o clic del medio) / Ctrl+Shift+T |
 | Pestaña siguiente / anterior | Ctrl+Tab / Ctrl+Shift+Tab |
 | Agregar hijo / hermano | Tab / Ctrl+Enter (también mientras se escribe) |
-| Editar texto del nodo | F2 o doble clic (Enter termina) |
+| Abrir el editor del nodo (descripción, color, dificultad, dientes…) | Doble clic o Enter |
+| Editar solo el texto del nodo | F2 (Enter termina) |
+| Marcar como completado | Ctrl+Espacio |
 | Eliminar nodo con su rama | Supr |
 | Acercar / alejar / encuadrar | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Alternar tema claro / oscuro | Ctrl+Shift+L |
 
+Clic derecho en un nodo, una conexión o el lienzo vacío abre su menú (con varios nodos elegidos, lo que cambies se aplica a todos).
 Clic derecho en cualquier botón de la ribbon lo suma a la pestaña PRINCIPAL.
 
 ### Archivos (compatibles con MindWeaver 1)
