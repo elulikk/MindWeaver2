@@ -63,6 +63,9 @@ TOKENS_POR_DEFECTO = {
 }
 ALTO_INDICADORES = 18  # fila de íconos (completado, fijado, descripción…) bajo el texto
 ANCHO_CLIC_CONEXION = 12  # una conexión se puede clickear a esta distancia de la línea
+ANCHO_MINIMO_NODO = 80  # tamaño mínimo al redimensionar a mano
+ALTO_MINIMO_NODO = 40
+LADO_MANIJA = 12  # esquina de redimensionar (abajo a la derecha del nodo)
 
 # Colores de nodo "por defecto" de MindWeaver 1: esos no se pintan (se usa el tema).
 COLORES_NODO_NEUTROS_V1 = {"#475569", "#52525b"}
@@ -158,18 +161,119 @@ class EtiquetaNodo(QGraphicsTextItem):
         super().paint(painter, opcion, widget)
 
 
+class ManijaTamanio(QGraphicsItem):
+    """Esquina de abajo a la derecha del nodo: arrastrarla cambia su tamaño.
+
+    Se ve con el nodo elegido o con el mouse encima; doble clic vuelve al tamaño automático.
+    En un nodo fijado no aparece (no se puede redimensionar).
+    """
+
+    def __init__(self, nodo: "NodoMapa") -> None:
+        super().__init__(nodo)
+        self.nodo = nodo
+        self._desde: QPointF | None = None
+        self._tamanio_inicial = (0.0, 0.0)
+        self._mouse_encima = False
+        self.setAcceptHoverEvents(True)
+        self.setCursor(Qt.SizeFDiagCursor)
+        self.setToolTip("Arrastrá para cambiar el tamaño · doble clic: tamaño automático")
+        nodo.setAcceptHoverEvents(True)  # para mostrarse cuando el mouse pasa por el nodo
+
+    @property
+    def arrastrando(self) -> bool:
+        return self._desde is not None
+
+    def visible_ahora(self) -> bool:
+        nodo = self.nodo
+        if nodo.fijado:
+            return False
+        return nodo.isSelected() or nodo.isUnderMouse() or self._mouse_encima or self.arrastrando
+
+    def reubicar(self) -> None:
+        self.setVisible(not self.nodo.fijado)
+        self.setPos(self.nodo.rect().bottomRight())
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (API de Qt)
+        # Dentro del margen del nodo (+5): así se repinta junto con él al elegirlo.
+        return QRectF(-LADO_MANIJA, -LADO_MANIJA, LADO_MANIJA + 4, LADO_MANIJA + 4)
+
+    def paint(self, painter: QPainter, opcion, widget=None) -> None:
+        if not self.visible_ahora() or nivel_de_detalle(painter) < DETALLE_MINIMO_TEXTO:
+            return
+        tokens = self.nodo._tokens
+        color = QColor(tokens["raiz_texto"] if self.nodo.es_raiz else tokens["acento"])
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(color, 1.6, Qt.SolidLine, Qt.RoundCap))
+        for paso in (3, 6, 9):  # tres rayitas en diagonal, como la esquina de una ventana
+            painter.drawLine(QPointF(-paso - 4, -4), QPointF(-4, -paso - 4))
+
+    def itemChange(self, cambio, valor):  # noqa: N802 (API de Qt)
+        if cambio == QGraphicsItem.ItemSceneHasChanged and self.scene() is not None:
+            self.nodo.installSceneEventFilter(self)  # se entera de cuándo el mouse entra o sale del nodo
+        return super().itemChange(cambio, valor)
+
+    def sceneEventFilter(self, vigilado, evento) -> bool:  # noqa: N802 (API de Qt)
+        if evento.type() in (QEvent.GraphicsSceneHoverEnter, QEvent.GraphicsSceneHoverLeave):
+            self.update()
+        return False
+
+    def hoverEnterEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self._mouse_encima = True
+        self.update()
+        super().hoverEnterEvent(evento)
+
+    def hoverLeaveEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self._mouse_encima = False
+        self.update()
+        super().hoverLeaveEvent(evento)
+
+    def mousePressEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        if evento.button() != Qt.LeftButton or self.nodo.fijado:
+            evento.ignore()
+            return
+        self._desde = evento.scenePos()
+        self._tamanio_inicial = (self.nodo.rect().width(), self.nodo.rect().height())
+        evento.accept()
+
+    def mouseMoveEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        if self._desde is None:
+            return
+        delta = evento.scenePos() - self._desde
+        ancho, alto = self._tamanio_inicial
+        self.nodo.fijar_tamanio(ancho + delta.x(), alto + delta.y())
+
+    def mouseReleaseEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self._desde = None
+        self.update()
+
+    def mouseDoubleClickEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        # El doble clic en la manija no abre el editor: devuelve el tamaño automático.
+        if evento.button() == Qt.LeftButton:
+            self.nodo.volver_a_tamanio_automatico()
+        evento.accept()
+
+
 class NodoMapa(QGraphicsRectItem):
     """Un nodo del mapa: rectángulo redondeado con texto editable.
 
     `extra` guarda los datos del nodo en el formato de MindWeaver 1 (descripción, color, dificultad,
     tiempo, completado, fijado, puertos…): el editor de nodo los cambia y se guardan tal cual.
     `dientes` es cuántos «dientes» (archivos adjuntos) tiene; los lleva la escena.
+    `tamanio_manual`: el tamaño lo eligió el usuario (está en `extra["size"]`, como en el 1);
+    si no, el nodo se ajusta solo a su texto.
     """
 
     RELLENO = 12
     RADIO = 8
 
-    def __init__(self, texto: str, posicion: QPointF, es_raiz: bool = False, extra: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        texto: str,
+        posicion: QPointF,
+        es_raiz: bool = False,
+        extra: dict[str, Any] | None = None,
+        tamanio_manual: bool = False,
+    ) -> None:
         super().__init__()
         self.conexiones: list[ConexionMapa] = []
         self.es_raiz = es_raiz
@@ -178,11 +282,13 @@ class NodoMapa(QGraphicsRectItem):
         self.dientes = 0
         self._indicadores: list[tuple[str, str]] = []
         self._tokens = dict(TOKENS_POR_DEFECTO)
+        self.tamanio_manual = bool(tamanio_manual)
         self.setFlags(
             QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges
         )
         self.setCacheMode(QGraphicsItem.DeviceCoordinateCache)
         self.setCursor(Qt.OpenHandCursor)
+        self.manija = ManijaTamanio(self)
         self.etiqueta = EtiquetaNodo(texto, self)
         if es_raiz:
             fuente = QFont(self.etiqueta.font())
@@ -246,17 +352,59 @@ class NodoMapa(QGraphicsRectItem):
     def _cursor_normal(self) -> Qt.CursorShape:
         return Qt.ArrowCursor if self.fijado else Qt.OpenHandCursor
 
+    # --- tamaño (automático según el texto, o el que eligió el usuario) ---
+    def tamanio_pedido(self) -> tuple[float, float] | None:
+        """El tamaño elegido a mano (`extra["size"]` del 1), ya con el mínimo; None si es automático."""
+        if not self.tamanio_manual:
+            return None
+        tamanio = self.extra.get("size")
+        try:
+            ancho, alto = float(tamanio["width"]), float(tamanio["height"])
+        except (TypeError, KeyError, ValueError):
+            return None
+        return max(ANCHO_MINIMO_NODO, ancho), max(ALTO_MINIMO_NODO, alto)
+
+    def fijar_tamanio(self, ancho: float, alto: float) -> bool:
+        """Le pone un tamaño elegido a mano (con un mínimo). Un nodo fijado no cambia."""
+        if self.fijado:
+            return False
+        self.extra["size"] = {"width": round(max(ANCHO_MINIMO_NODO, ancho)), "height": round(max(ALTO_MINIMO_NODO, alto))}
+        self.tamanio_manual = True
+        self.ajustar_tamanio()
+        self.update()
+        return True
+
+    def volver_a_tamanio_automatico(self) -> bool:
+        """Olvida el tamaño elegido a mano: el nodo vuelve a ajustarse a su texto."""
+        if self.fijado or not self.tamanio_manual:
+            return False
+        self.tamanio_manual = False
+        self.extra.pop("size", None)
+        self.ajustar_tamanio()
+        self.update()
+        return True
+
     def ajustar_tamanio(self) -> None:
         etiqueta = self.etiqueta
-        etiqueta.setTextWidth(-1)
-        if etiqueta.document().idealWidth() > ANCHO_MAXIMO_TEXTO:
-            etiqueta.setTextWidth(ANCHO_MAXIMO_TEXTO)
-        area = etiqueta.boundingRect()
         relleno = self.RELLENO
-        self.prepareGeometryChange()
         alto_extra = ALTO_INDICADORES if self._indicadores else 0
-        self.setRect(0, 0, max(area.width(), 40) + 2 * relleno, area.height() + 2 * relleno + alto_extra)
+        pedido = self.tamanio_pedido()
+        if pedido is not None:
+            # El texto se reacomoda al ancho elegido; si no entra a lo alto, el nodo crece.
+            ancho_pedido, alto_pedido = pedido
+            etiqueta.setTextWidth(ancho_pedido - 2 * relleno)
+            alto_texto = etiqueta.boundingRect().height() + 2 * relleno + alto_extra
+            ancho, alto = ancho_pedido, max(alto_pedido, alto_texto)
+        else:
+            etiqueta.setTextWidth(-1)
+            if etiqueta.document().idealWidth() > ANCHO_MAXIMO_TEXTO:
+                etiqueta.setTextWidth(ANCHO_MAXIMO_TEXTO)
+            area = etiqueta.boundingRect()
+            ancho, alto = max(area.width(), 40) + 2 * relleno, area.height() + 2 * relleno + alto_extra
+        self.prepareGeometryChange()
+        self.setRect(0, 0, ancho, alto)
         etiqueta.setPos(relleno, relleno)
+        self.manija.reubicar()
         for conexion in self.conexiones:
             conexion.actualizar()
 
@@ -743,6 +891,8 @@ class EscenaMapa(QGraphicsScene):
                 "ancho": round(n.rect().width()),
                 "alto": round(n.rect().height()),
             }
+            if n.tamanio_manual:
+                dato["tamanio_manual"] = True  # el tamaño está en extra["size"]
             if n.extra:
                 dato["extra"] = n.extra
             datos_nodos.append(dato)
@@ -761,7 +911,7 @@ class EscenaMapa(QGraphicsScene):
                 return False
             nodos_listos = [
                 (str(d.get("texto", "")), QPointF(float(d.get("x", 0)), float(d.get("y", 0))), bool(d.get("raiz")),
-                 d.get("extra") if isinstance(d.get("extra"), dict) else None)
+                 d.get("extra") if isinstance(d.get("extra"), dict) else None, bool(d.get("tamanio_manual")))
                 for d in nodos_datos
             ]
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):
@@ -770,9 +920,9 @@ class EscenaMapa(QGraphicsScene):
         self.extra_mapa = dict(extra_mapa) if isinstance(extra_mapa, dict) else {}
         nodos: list[NodoMapa] = []
         raiz_elegida = False
-        for texto, posicion, es_raiz, extra in nodos_listos:
+        for texto, posicion, es_raiz, extra, tamanio_manual in nodos_listos:
             es_raiz = es_raiz and not raiz_elegida  # una sola idea central
-            nodo = NodoMapa(texto, posicion, es_raiz, extra)
+            nodo = NodoMapa(texto, posicion, es_raiz, extra, tamanio_manual)
             nodo.aplicar_tema(self._tokens)
             self.addItem(nodo)
             nodos.append(nodo)
