@@ -19,6 +19,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - ⌨️ Mientras escribís en un nodo: Tab termina y crea un hijo, Ctrl+Enter crea un hermano.
 
 ### 🔧 Cambiado
+- 📰 **Novedades al estilo de MindWeaver 1**: «Ver novedades» muestra una tarjeta por versión con la fecha, la más nueva resaltada en amarillo y cada cambio con su distintivo de color (Nuevo, Cambiado, Corregido, Quitado…), paginado de a cinco versiones, y suma la pestaña «Acerca de». El aviso de «Buscar actualizaciones» muestra las notas de la versión nueva igual. Sigue al tema claro u oscuro, y los enlaces toman el color de acento.
 - 🖱️ El doble clic en un nodo ahora abre su editor; para cambiar solo el texto en el lienzo, F2 (o clic derecho › Editar texto).
 - 🎯 Las conexiones se pueden clickear aunque el mouse no esté justo sobre la línea.
 - ⚡ Rendimiento para mapas grandes: alejados, los nodos se dibujan simplificados; se cachean como imagen; el lienzo crece solo y el zoom llega más lejos (1%). 3000 nodos se arman en ~1 s y se mueven fluidos.

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from mindweaver2.core.actualizador import InfoActualizacion
+from mindweaver2.ui.novedades import DialogoActualizacion, DialogoNovedades
 
 
 class DialogoTexto(QDialog):
@@ -53,24 +54,14 @@ class DialogoTexto(QDialog):
         return boton
 
 
-def dialogo_novedades(markdown: str, parent: QWidget | None = None) -> DialogoTexto:
-    dialogo = DialogoTexto("Novedades de MindWeaver 2", markdown, parent)
-    dialogo.agregar_boton("Cerrar", dialogo.accept, principal=True)
-    return dialogo
+def dialogo_novedades(markdown: str, parent: QWidget | None = None) -> DialogoNovedades:
+    return DialogoNovedades(markdown, parent)
 
 
-def dialogo_actualizacion(info: InfoActualizacion, version_actual: str, parent: QWidget | None = None) -> DialogoTexto:
-    notas = info.notas or "_Esta versión no trae notas._"
-    dialogo = DialogoTexto(
-        "¡Hay una versión nueva!",
-        f"## Novedades de la v{info.version}\n\n{notas}",
-        parent,
-        subtitulo=f"Tenés la v{version_actual} y está disponible la v{info.version}. "
-        "Al actualizar, MindWeaver 2 se reinicia y vuelve a abrir tus mapas.",
-    )
-    dialogo.agregar_boton("Más tarde", dialogo.reject)
-    dialogo.agregar_boton("Actualizar ahora", dialogo.accept, principal=True)
-    return dialogo
+def dialogo_actualizacion(
+    info: InfoActualizacion, version_actual: str, parent: QWidget | None = None
+) -> DialogoActualizacion:
+    return DialogoActualizacion(info.version, info.notas, version_actual, parent)
 
 
 def dialogo_atajos(filas: list[tuple[str, str]], parent: QWidget | None = None) -> DialogoTexto:
