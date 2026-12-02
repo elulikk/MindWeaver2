@@ -1,10 +1,16 @@
-"""Lienzo del mapa mental: nodos, conexiones curvas, escena y vista con zoom y paneo."""
+"""Lienzo del mapa mental: nodos, conexiones curvas, escena y vista con zoom y paneo.
+
+Rendimiento (pensado para mapas de miles de nodos):
+- La escena lleva su propia lista de nodos (no recorre todos los ítems para contarlos).
+- Los nodos se cachean como imagen y, muy alejados, se dibujan simplificados (sin texto).
+- El área de la escena crece sola para que entre todo el mapa.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QGraphicsItem,
@@ -13,13 +19,26 @@ from PySide6.QtWidgets import (
     QGraphicsScene,
     QGraphicsTextItem,
     QGraphicsView,
+    QStyleOptionGraphicsItem,
 )
 
-FORMATO_MAPA = 1
+from mindweaver2.modules.mapa.decoraciones import crear_decoraciones
+
+FORMATO_MAPA = 2
 SEPARACION_HORIZONTAL = 70
 SEPARACION_VERTICAL = 16
-ZOOM_MINIMO = 0.2
+ANCHO_MAXIMO_TEXTO = 280
+ZOOM_MINIMO = 0.01
 ZOOM_MAXIMO = 4.0
+DETALLE_MINIMO_TEXTO = 0.3  # más alejado que esto, los nodos se dibujan sin texto
+MARGEN_ESCENA = 3000
+# Atajos con Ctrl que, mientras se edita un nodo, son del texto (copiar, pegar, deshacer…).
+TECLAS_CTRL_DE_TEXTO = {
+    int(tecla.value) for tecla in (
+        Qt.Key_A, Qt.Key_C, Qt.Key_V, Qt.Key_X, Qt.Key_Z, Qt.Key_Y, Qt.Key_Left, Qt.Key_Right,
+        Qt.Key_Home, Qt.Key_End, Qt.Key_Backspace, Qt.Key_Delete, Qt.Key_Return, Qt.Key_Enter,
+    )
+}
 
 TOKENS_POR_DEFECTO = {
     "lienzo": "#14161a",
@@ -31,9 +50,16 @@ TOKENS_POR_DEFECTO = {
     "raiz_texto": "#0b1216",
 }
 
+# Colores de nodo "por defecto" de MindWeaver 1: esos no se pintan (se usa el tema).
+COLORES_NODO_NEUTROS_V1 = {"#475569", "#52525b"}
+
+
+def nivel_de_detalle(painter: QPainter) -> float:
+    return QStyleOptionGraphicsItem.levelOfDetailFromTransform(painter.worldTransform())
+
 
 class EtiquetaNodo(QGraphicsTextItem):
-    """Texto del nodo: se edita con doble clic; Enter o Escape terminan la edición."""
+    """Texto del nodo: se edita con doble clic o F2; Enter o Escape terminan la edición."""
 
     def __init__(self, texto: str, nodo: "NodoMapa") -> None:
         super().__init__(texto, nodo)
@@ -41,8 +67,14 @@ class EtiquetaNodo(QGraphicsTextItem):
         self.setTextInteractionFlags(Qt.NoTextInteraction)
         self.document().contentsChanged.connect(nodo.ajustar_tamanio)
 
+    @property
+    def editando(self) -> bool:
+        return bool(self.textInteractionFlags() & Qt.TextEditorInteraction)
+
     def empezar_edicion(self) -> None:
+        self.nodo.setCacheMode(QGraphicsItem.NoCache)  # el cursor de texto tiene que titilar
         self.setTextInteractionFlags(Qt.TextEditorInteraction)
+        self.setCursor(Qt.IBeamCursor)
         self.setFocus(Qt.MouseFocusReason)
         cursor = self.textCursor()
         cursor.select(QTextCursor.Document)
@@ -53,34 +85,75 @@ class EtiquetaNodo(QGraphicsTextItem):
         cursor.clearSelection()
         self.setTextCursor(cursor)
         self.setTextInteractionFlags(Qt.NoTextInteraction)
+        self.unsetCursor()
         self.clearFocus()
+        self.nodo.setCacheMode(QGraphicsItem.DeviceCoordinateCache)
 
     def focusOutEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
         self.terminar_edicion()
         super().focusOutEvent(evento)
 
+    def sceneEvent(self, evento) -> bool:  # noqa: N802 (API de Qt)
+        # Mientras se escribe, las teclas de edición son del texto y no disparan atajos
+        # (Supr borra una letra, no el nodo). Los atajos con Ctrl (Ctrl+S, Ctrl+K…) siguen andando.
+        if evento.type() == QEvent.ShortcutOverride and self.editando:
+            con_ctrl = evento.modifiers() & Qt.ControlModifier
+            if not con_ctrl or int(evento.key()) in TECLAS_CTRL_DE_TEXTO:
+                evento.accept()
+                return True
+        # Qt le pasa el Tab directo al texto (insertaría un tabulador): se ataja acá.
+        if evento.type() == QEvent.KeyPress and evento.key() == Qt.Key_Tab and self.editando:
+            self.keyPressEvent(evento)
+            return True
+        return super().sceneEvent(evento)
+
     def keyPressEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
-        enter = evento.key() in (Qt.Key_Return, Qt.Key_Enter) and not evento.modifiers() & Qt.ShiftModifier
-        if enter or evento.key() == Qt.Key_Escape:
+        tecla, con_ctrl = evento.key(), bool(evento.modifiers() & Qt.ControlModifier)
+        enter = tecla in (Qt.Key_Return, Qt.Key_Enter) and not evento.modifiers() & Qt.ShiftModifier
+        escena = self.scene()
+        if tecla == Qt.Key_Tab and isinstance(escena, EscenaMapa):
+            # Tab mientras se escribe: termina y crea un hijo (como en los editores de mapas mentales).
+            self.terminar_edicion()
+            escena.agregar_hijo(self.nodo)
+            return
+        if enter and con_ctrl and isinstance(escena, EscenaMapa):
+            self.terminar_edicion()
+            escena._seleccionar_solo(self.nodo)
+            escena.agregar_hermano()
+            return
+        if enter or tecla == Qt.Key_Escape:
             self.terminar_edicion()
             return
         super().keyPressEvent(evento)
 
+    def paint(self, painter: QPainter, opcion, widget=None) -> None:
+        if not self.editando and nivel_de_detalle(painter) < DETALLE_MINIMO_TEXTO:
+            return
+        super().paint(painter, opcion, widget)
+
 
 class NodoMapa(QGraphicsRectItem):
-    """Un nodo del mapa: rectángulo redondeado con texto editable."""
+    """Un nodo del mapa: rectángulo redondeado con texto editable.
+
+    `extra` guarda los datos que este nodo trae de MindWeaver 1 (descripción, color, puertos…)
+    para devolverlos intactos al guardar.
+    """
 
     RELLENO = 12
     RADIO = 8
 
-    def __init__(self, texto: str, posicion: QPointF, es_raiz: bool = False) -> None:
+    def __init__(self, texto: str, posicion: QPointF, es_raiz: bool = False, extra: dict[str, Any] | None = None) -> None:
         super().__init__()
         self.conexiones: list[ConexionMapa] = []
         self.es_raiz = es_raiz
+        self.extra: dict[str, Any] = dict(extra or {})
+        self.color_propio: QColor | None = None
         self._tokens = dict(TOKENS_POR_DEFECTO)
         self.setFlags(
             QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges
         )
+        self.setCacheMode(QGraphicsItem.DeviceCoordinateCache)
+        self.setCursor(Qt.OpenHandCursor)
         self.etiqueta = EtiquetaNodo(texto, self)
         if es_raiz:
             fuente = QFont(self.etiqueta.font())
@@ -89,17 +162,30 @@ class NodoMapa(QGraphicsRectItem):
             self.etiqueta.setFont(fuente)
         self.ajustar_tamanio()
         self.setPos(posicion)
+        self._aplicar_extra()
 
     @property
     def texto(self) -> str:
         return self.etiqueta.toPlainText()
 
+    def _aplicar_extra(self) -> None:
+        descripcion = str(self.extra.get("description") or "").strip()
+        if descripcion:
+            self.setToolTip(descripcion if len(descripcion) <= 600 else descripcion[:600] + "…")
+        color = self.extra.get("color")
+        if isinstance(color, str) and color.lower() not in COLORES_NODO_NEUTROS_V1 and QColor(color).isValid():
+            self.color_propio = QColor(color)
+
     def ajustar_tamanio(self) -> None:
-        area = self.etiqueta.boundingRect()
+        etiqueta = self.etiqueta
+        etiqueta.setTextWidth(-1)
+        if etiqueta.document().idealWidth() > ANCHO_MAXIMO_TEXTO:
+            etiqueta.setTextWidth(ANCHO_MAXIMO_TEXTO)
+        area = etiqueta.boundingRect()
         relleno = self.RELLENO
         self.prepareGeometryChange()
         self.setRect(0, 0, max(area.width(), 40) + 2 * relleno, area.height() + 2 * relleno)
-        self.etiqueta.setPos(relleno, relleno)
+        etiqueta.setPos(relleno, relleno)
         for conexion in self.conexiones:
             conexion.actualizar()
 
@@ -108,6 +194,10 @@ class NodoMapa(QGraphicsRectItem):
         color_texto = tokens["raiz_texto"] if self.es_raiz else tokens["nodo_texto"]
         self.etiqueta.setDefaultTextColor(QColor(color_texto))
         self.update()
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (API de Qt)
+        # Incluye el halo de selección: si no, al moverse deja rastros y la caché lo recorta.
+        return self.rect().adjusted(-5, -5, 5, 5)
 
     def centro(self) -> QPointF:
         return self.mapToScene(self.rect().center())
@@ -118,21 +208,41 @@ class NodoMapa(QGraphicsRectItem):
         return self.mapToScene(QPointF(x, rect.center().y()))
 
     def paint(self, painter: QPainter, opcion, widget=None) -> None:
-        painter.setRenderHint(QPainter.Antialiasing)
         acento = QColor(self._tokens["acento"])
+        color_borde = self.color_propio or acento
         relleno = acento if self.es_raiz else QColor(self._tokens["nodo"])
-        borde = QPen(acento.lighter(130) if self.isSelected() else acento, 2.6 if self.isSelected() else 1.6)
-        if self.isSelected():
-            halo = QColor(acento)
+        if nivel_de_detalle(painter) < DETALLE_MINIMO_TEXTO:
+            # Muy alejado: un bloque de color, sin bordes redondeados ni texto (mucho más rápido).
+            painter.fillRect(self.rect(), color_borde if self.isSelected() or self.es_raiz else relleno.lighter(160))
+            return
+        painter.setRenderHint(QPainter.Antialiasing)
+        seleccionado = self.isSelected()
+        if seleccionado:
+            halo = QColor(color_borde)
             halo.setAlpha(60)
             painter.setPen(QPen(halo, 7))
             painter.setBrush(Qt.NoBrush)
             painter.drawRoundedRect(self.rect(), self.RADIO, self.RADIO)
-        painter.setPen(borde)
+        painter.setPen(QPen(color_borde.lighter(130) if seleccionado else color_borde, 2.6 if seleccionado else 1.6))
         painter.setBrush(QBrush(relleno))
         painter.drawRoundedRect(self.rect(), self.RADIO, self.RADIO)
+        if self.color_propio is not None and not self.es_raiz:
+            franja = QRectF(self.rect().left() + 3, self.rect().top() + 6, 4, self.rect().height() - 12)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(self.color_propio)
+            painter.drawRoundedRect(franja, 2, 2)
+
+    def mousePressEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        if evento.button() == Qt.LeftButton and not self.etiqueta.editando:
+            self.setCursor(Qt.ClosedHandCursor)
+        super().mousePressEvent(evento)
+
+    def mouseReleaseEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self.setCursor(Qt.OpenHandCursor)
+        super().mouseReleaseEvent(evento)
 
     def mouseDoubleClickEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self.setCursor(Qt.OpenHandCursor)
         self.etiqueta.empezar_edicion()
 
     def itemChange(self, cambio, valor):  # noqa: N802 (API de Qt)
@@ -143,18 +253,27 @@ class NodoMapa(QGraphicsRectItem):
 
 
 class ConexionMapa(QGraphicsPathItem):
-    """Curva entre un nodo padre (origen) y un hijo (destino)."""
+    """Curva entre un nodo padre (origen) y un hijo (destino).
 
-    def __init__(self, origen: NodoMapa, destino: NodoMapa) -> None:
+    `puertos` guarda los puertos de MindWeaver 1 (fromPortId / toPortId / isWireless), si los hay.
+    """
+
+    def __init__(self, origen: NodoMapa, destino: NodoMapa, puertos: dict[str, Any] | None = None) -> None:
         super().__init__()
         self.origen, self.destino = origen, destino
+        self.puertos = dict(puertos) if isinstance(puertos, dict) else None
         self.setZValue(-1)
         origen.conexiones.append(self)
         destino.conexiones.append(self)
         self.actualizar()
 
+    @property
+    def inalambrica(self) -> bool:
+        return bool(self.puertos and self.puertos.get("isWireless"))
+
     def aplicar_tema(self, tokens: dict[str, str]) -> None:
-        self.setPen(QPen(QColor(tokens["conexion"]), 2, Qt.SolidLine, Qt.RoundCap))
+        estilo = Qt.DashLine if self.inalambrica else Qt.SolidLine
+        self.setPen(QPen(QColor(tokens["conexion"]), 2, estilo, Qt.RoundCap))
 
     def actualizar(self) -> None:
         hacia_derecha = self.destino.centro().x() >= self.origen.centro().x()
@@ -165,6 +284,16 @@ class ConexionMapa(QGraphicsPathItem):
         camino.cubicTo(QPointF(inicio.x() + medio, inicio.y()), QPointF(fin.x() - medio, fin.y()), fin)
         self.setPath(camino)
 
+    def paint(self, painter: QPainter, opcion, widget=None) -> None:
+        if nivel_de_detalle(painter) < DETALLE_MINIMO_TEXTO:
+            # Alejado: línea recta sin antialiasing.
+            painter.setPen(self.pen())
+            inicio = self.path().elementAt(0)
+            painter.drawLine(QPointF(inicio.x, inicio.y), self.path().currentPosition())
+            return
+        painter.setRenderHint(QPainter.Antialiasing)
+        super().paint(painter, opcion, widget)
+
     def desconectar(self) -> None:
         for nodo in (self.origen, self.destino):
             if self in nodo.conexiones:
@@ -173,15 +302,20 @@ class ConexionMapa(QGraphicsPathItem):
 
 class EscenaMapa(QGraphicsScene):
     def __init__(self, datos: dict[str, Any] | None = None) -> None:
-        super().__init__(-5000, -5000, 10000, 10000)
+        super().__init__(-MARGEN_ESCENA, -MARGEN_ESCENA, 2 * MARGEN_ESCENA, 2 * MARGEN_ESCENA)
         self._tokens = dict(TOKENS_POR_DEFECTO)
+        self._nodos: list[NodoMapa] = []
+        self.extra_mapa: dict[str, Any] = {}
         self.raiz: NodoMapa
         if not (datos and self.cargar(datos)):
             self.raiz = self.agregar_nodo("Idea central", QPointF(-70, -22), es_raiz=True)
 
     # --- consultas ---
     def nodos(self) -> list[NodoMapa]:
-        return [i for i in self.items() if isinstance(i, NodoMapa)]
+        return list(self._nodos)
+
+    def cantidad_nodos(self) -> int:
+        return len(self._nodos)
 
     def seleccionado(self) -> NodoMapa | None:
         nodos = [i for i in self.selectedItems() if isinstance(i, NodoMapa)]
@@ -197,16 +331,32 @@ class EscenaMapa(QGraphicsScene):
 
     # --- edición ---
     def agregar_nodo(
-        self, texto: str, posicion: QPointF, padre: NodoMapa | None = None, es_raiz: bool = False
+        self,
+        texto: str,
+        posicion: QPointF,
+        padre: NodoMapa | None = None,
+        es_raiz: bool = False,
+        extra: dict[str, Any] | None = None,
     ) -> NodoMapa:
-        nodo = NodoMapa(texto, posicion, es_raiz)
+        nodo = NodoMapa(texto, posicion, es_raiz, extra)
         nodo.aplicar_tema(self._tokens)
         self.addItem(nodo)
+        self._nodos.append(nodo)
         if padre is not None:
-            conexion = ConexionMapa(padre, nodo)
-            conexion.aplicar_tema(self._tokens)
-            self.addItem(conexion)
+            self.conectar(padre, nodo)
+        self._agrandar_para(nodo.sceneBoundingRect())
         return nodo
+
+    def conectar(self, origen: NodoMapa, destino: NodoMapa, puertos: dict[str, Any] | None = None) -> ConexionMapa:
+        conexion = ConexionMapa(origen, destino, puertos)
+        conexion.aplicar_tema(self._tokens)
+        self.addItem(conexion)
+        return conexion
+
+    def _agrandar_para(self, rect: QRectF) -> None:
+        actual = self.sceneRect()
+        if not actual.contains(rect):
+            self.setSceneRect(actual.united(rect.adjusted(-MARGEN_ESCENA, -MARGEN_ESCENA, MARGEN_ESCENA, MARGEN_ESCENA)))
 
     def _seleccionar_solo(self, nodo: NodoMapa) -> None:
         self.clearSelection()
@@ -215,12 +365,18 @@ class EscenaMapa(QGraphicsScene):
     def agregar_hijo(self, padre: NodoMapa | None = None, editar: bool = True) -> NodoMapa:
         padre = padre or self.seleccionado() or self.raiz
         hijos = self.hijos_de(padre)
-        x = padre.pos().x() + padre.rect().width() + SEPARACION_HORIZONTAL
+        hacia_izquierda = not padre.es_raiz and padre.centro().x() < self.raiz.centro().x()
         if hijos:
             y = max(h.pos().y() + h.rect().height() for h in hijos) + SEPARACION_VERTICAL
         else:
             y = padre.pos().y()
-        hijo = self.agregar_nodo("Nuevo nodo", QPointF(x, y), padre)
+        hijo = self.agregar_nodo("Nuevo nodo", QPointF(0, y), padre)
+        if hacia_izquierda:
+            x = padre.pos().x() - SEPARACION_HORIZONTAL - hijo.rect().width()
+        else:
+            x = padre.pos().x() + padre.rect().width() + SEPARACION_HORIZONTAL
+        hijo.setPos(x, y)
+        self._agrandar_para(hijo.sceneBoundingRect())
         self._seleccionar_solo(hijo)
         if editar:
             hijo.etiqueta.empezar_edicion()
@@ -233,21 +389,96 @@ class EscenaMapa(QGraphicsScene):
 
     def eliminar_seleccionados(self) -> int:
         """Borra los nodos elegidos con toda su rama. La idea central no se borra."""
-        borrados = 0
-        for nodo in [n for n in self.selectedItems() if isinstance(n, NodoMapa) and not n.es_raiz]:
-            if nodo.scene() is self:
-                borrados += self._eliminar_rama(nodo)
-        return borrados
+        pendientes = [n for n in self.selectedItems() if isinstance(n, NodoMapa) and not n.es_raiz]
+        a_borrar: list[NodoMapa] = []
+        vistos: set[int] = set()
+        while pendientes:  # sin recursión: aguanta ramas profundas y ciclos de mapas del 1
+            nodo = pendientes.pop()
+            if id(nodo) in vistos or nodo.es_raiz:
+                continue
+            vistos.add(id(nodo))
+            a_borrar.append(nodo)
+            pendientes.extend(self.hijos_de(nodo))
+        for nodo in a_borrar:
+            for conexion in list(nodo.conexiones):
+                conexion.desconectar()
+                if conexion.scene() is self:
+                    self.removeItem(conexion)
+            self.removeItem(nodo)
+            self._nodos.remove(nodo)
+        return len(a_borrar)
 
-    def _eliminar_rama(self, nodo: NodoMapa) -> int:
-        borrados = 1
-        for hijo in self.hijos_de(nodo):
-            borrados += self._eliminar_rama(hijo)
-        for conexion in list(nodo.conexiones):
-            conexion.desconectar()
-            self.removeItem(conexion)
-        self.removeItem(nodo)
-        return borrados
+    # --- ordenar ---
+    def ordenar(self) -> int:
+        """Acomoda el árbol que sale de la idea central: mitad de las ramas a cada lado.
+
+        Devuelve cuántos nodos acomodó. Los nodos sueltos (sin camino desde la raíz) no se tocan.
+        """
+        arbol: dict[int, list[NodoMapa]] = {}
+        vistos = {id(self.raiz)}
+        cola = [self.raiz]
+        while cola:
+            nodo = cola.pop(0)
+            arbol[id(nodo)] = []
+            for hijo in self.hijos_de(nodo):
+                if id(hijo) not in vistos:
+                    vistos.add(id(hijo))
+                    arbol[id(nodo)].append(hijo)
+                    cola.append(hijo)
+
+        alturas: dict[int, float] = {}
+        for nodo in reversed(self._orden_bfs(arbol)):
+            hijos = arbol[id(nodo)]
+            suma = sum(alturas[id(h)] for h in hijos) + SEPARACION_VERTICAL * max(len(hijos) - 1, 0)
+            alturas[id(nodo)] = max(nodo.rect().height(), suma)
+
+        raiz = self.raiz
+        raiz.setPos(-raiz.rect().width() / 2, -raiz.rect().height() / 2)
+        derecha: list[NodoMapa] = []
+        izquierda: list[NodoMapa] = []
+        alto_der = alto_izq = 0.0
+        for hijo in arbol[id(raiz)]:
+            if alto_der <= alto_izq:
+                derecha.append(hijo)
+                alto_der += alturas[id(hijo)]
+            else:
+                izquierda.append(hijo)
+                alto_izq += alturas[id(hijo)]
+        self._ubicar_hijos(raiz, derecha, arbol, alturas, hacia_derecha=True)
+        self._ubicar_hijos(raiz, izquierda, arbol, alturas, hacia_derecha=False)
+        for nodo in self._nodos:
+            for conexion in nodo.conexiones:
+                conexion.actualizar()
+        self._agrandar_para(self.itemsBoundingRect())
+        return len(arbol)
+
+    def _orden_bfs(self, arbol: dict[int, list[NodoMapa]]) -> list[NodoMapa]:
+        orden, cola = [], [self.raiz]
+        while cola:
+            nodo = cola.pop(0)
+            orden.append(nodo)
+            cola.extend(arbol[id(nodo)])
+        return orden
+
+    def _ubicar_hijos(
+        self, padre: NodoMapa, hijos: list[NodoMapa], arbol, alturas, hacia_derecha: bool
+    ) -> None:
+        pila = [(padre, hijos)]
+        while pila:
+            padre, hijos = pila.pop()
+            if not hijos:
+                continue
+            total = sum(alturas[id(h)] for h in hijos) + SEPARACION_VERTICAL * (len(hijos) - 1)
+            y = padre.pos().y() + padre.rect().height() / 2 - total / 2
+            for hijo in hijos:
+                alto = alturas[id(hijo)]
+                if hacia_derecha:
+                    x = padre.pos().x() + padre.rect().width() + SEPARACION_HORIZONTAL
+                else:
+                    x = padre.pos().x() - SEPARACION_HORIZONTAL - hijo.rect().width()
+                hijo.setPos(x, y + alto / 2 - hijo.rect().height() / 2)
+                y += alto + SEPARACION_VERTICAL
+                pila.append((hijo, arbol[id(hijo)]))
 
     # --- tema ---
     def aplicar_tema(self, tokens: dict[str, str]) -> None:
@@ -272,57 +503,90 @@ class EscenaMapa(QGraphicsScene):
 
     # --- guardar / cargar ---
     def a_dict(self) -> dict[str, Any]:
-        nodos = self.nodos()
+        nodos = self._nodos
         indices = {id(n): i for i, n in enumerate(nodos)}
-        conexiones = [
-            [indices[id(c.origen)], indices[id(c.destino)]]
-            for n in nodos
-            for c in n.conexiones
-            if c.origen is n and id(c.destino) in indices
-        ]
-        return {
-            "formato": FORMATO_MAPA,
-            "nodos": [{"texto": n.texto, "x": n.pos().x(), "y": n.pos().y(), "raiz": n.es_raiz} for n in nodos],
-            "conexiones": conexiones,
-        }
+        conexiones = []
+        for n in nodos:
+            for c in n.conexiones:
+                if c.origen is n and id(c.destino) in indices:
+                    fila: list[Any] = [indices[id(c.origen)], indices[id(c.destino)]]
+                    if c.puertos:
+                        fila.append(c.puertos)
+                    conexiones.append(fila)
+        datos_nodos = []
+        for n in nodos:
+            dato: dict[str, Any] = {
+                "texto": n.texto,
+                "x": n.pos().x(),
+                "y": n.pos().y(),
+                "raiz": n.es_raiz,
+                "ancho": round(n.rect().width()),
+                "alto": round(n.rect().height()),
+            }
+            if n.extra:
+                dato["extra"] = n.extra
+            datos_nodos.append(dato)
+        datos: dict[str, Any] = {"formato": FORMATO_MAPA, "nodos": datos_nodos, "conexiones": conexiones}
+        if self.extra_mapa:
+            datos["extra_mapa"] = self.extra_mapa
+        return datos
 
     def cargar(self, datos: dict[str, Any]) -> bool:
         """Arma el mapa desde un dict. Devuelve False si los datos no sirven (y no toca nada)."""
         try:
-            nodos_datos = datos["nodos"]
-            conexiones = [(int(a), int(b)) for a, b in datos.get("conexiones", [])]
+            nodos_datos = list(datos["nodos"])
+            conexiones = [(int(fila[0]), int(fila[1]), fila[2] if len(fila) > 2 else None)
+                          for fila in datos.get("conexiones", [])]
             if not any(n.get("raiz") for n in nodos_datos):
                 return False
-        except (KeyError, TypeError, ValueError, AttributeError):
+            nodos_listos = [
+                (str(d.get("texto", "")), QPointF(float(d.get("x", 0)), float(d.get("y", 0))), bool(d.get("raiz")),
+                 d.get("extra") if isinstance(d.get("extra"), dict) else None)
+                for d in nodos_datos
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError):
             return False
+        extra_mapa = datos.get("extra_mapa")
+        self.extra_mapa = dict(extra_mapa) if isinstance(extra_mapa, dict) else {}
         nodos: list[NodoMapa] = []
-        for dato in nodos_datos:
-            nodo = self.agregar_nodo(
-                str(dato.get("texto", "")), QPointF(float(dato.get("x", 0)), float(dato.get("y", 0))),
-                es_raiz=bool(dato.get("raiz")),
-            )
+        raiz_elegida = False
+        for texto, posicion, es_raiz, extra in nodos_listos:
+            es_raiz = es_raiz and not raiz_elegida  # una sola idea central
+            nodo = NodoMapa(texto, posicion, es_raiz, extra)
+            nodo.aplicar_tema(self._tokens)
+            self.addItem(nodo)
             nodos.append(nodo)
-            if nodo.es_raiz:
+            if es_raiz:
                 self.raiz = nodo
-        for origen, destino in conexiones:
-            if 0 <= origen < len(nodos) and 0 <= destino < len(nodos):
-                conexion = ConexionMapa(nodos[origen], nodos[destino])
-                conexion.aplicar_tema(self._tokens)
-                self.addItem(conexion)
+                raiz_elegida = True
+        self._nodos = nodos
+        for origen, destino, puertos in conexiones:
+            if 0 <= origen < len(nodos) and 0 <= destino < len(nodos) and origen != destino:
+                self.conectar(nodos[origen], nodos[destino], puertos)
+        for decoracion in crear_decoraciones(self.extra_mapa.get("canvasObjects")):
+            self.addItem(decoracion)
+        self._agrandar_para(self.itemsBoundingRect())
+        if datos.get("ordenar"):
+            self.ordenar()
         return True
 
 
 class VistaMapa(QGraphicsView):
-    """Vista del lienzo: rueda = zoom, botón del medio = mover el lienzo."""
+    """Vista del lienzo: rueda = zoom, botón del medio = mover el lienzo.
 
-    def __init__(self, escena: EscenaMapa) -> None:
+    `ruta` es el archivo .json del que salió el mapa (None si nunca se guardó).
+    """
+
+    def __init__(self, escena: EscenaMapa, ruta: str | None = None) -> None:
         super().__init__(escena)
         self.escena = escena
-        self.setRenderHint(QPainter.Antialiasing)
+        self.ruta = ruta
         self.setRenderHint(QPainter.TextAntialiasing)
         self.setDragMode(QGraphicsView.RubberBandDrag)
+        self.setRubberBandSelectionMode(Qt.IntersectsItemShape)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.SmartViewportUpdate)
+        self.setOptimizationFlags(QGraphicsView.DontAdjustForAntialiasing)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._paneo_desde: QPointF | None = None
@@ -333,7 +597,11 @@ class VistaMapa(QGraphicsView):
 
     def _escalar(self, factor: float) -> None:
         nuevo = self.zoom_actual() * factor
-        if ZOOM_MINIMO <= nuevo <= ZOOM_MAXIMO:
+        if nuevo < ZOOM_MINIMO:
+            factor = ZOOM_MINIMO / self.zoom_actual()
+        elif nuevo > ZOOM_MAXIMO:
+            factor = ZOOM_MAXIMO / self.zoom_actual()
+        if abs(factor - 1) > 1e-6:
             self.scale(factor, factor)
 
     def acercar(self) -> None:
@@ -348,6 +616,9 @@ class VistaMapa(QGraphicsView):
         self.fitInView(area, Qt.KeepAspectRatio)
         if self.zoom_actual() > 1:
             self.resetTransform()
+            self.centerOn(area.center())
+        elif self.zoom_actual() < ZOOM_MINIMO:
+            self._escalar(1)  # lo lleva al mínimo permitido
             self.centerOn(area.center())
 
     def wheelEvent(self, evento) -> None:  # noqa: N802 (API de Qt)

@@ -9,6 +9,7 @@ Calidad de vida:
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
@@ -60,20 +61,41 @@ class AreaDeTrabajo(QTabWidget):
         return len(self._historial)
 
     # --- abrir / cerrar ---
-    def nuevo_mapa(self, titulo: str | None = None, datos: dict[str, Any] | None = None, activar: bool = True) -> VistaMapa:
+    def nuevo_mapa(
+        self,
+        titulo: str | None = None,
+        datos: dict[str, Any] | None = None,
+        activar: bool = True,
+        ruta: str | None = None,
+    ) -> VistaMapa:
         self._contador += 1
         escena = EscenaMapa(datos)
         if self._tokens:
             escena.aplicar_tema(self._tokens)
-        vista = VistaMapa(escena)
+        vista = VistaMapa(escena, ruta)
         indice = self.addTab(vista, titulo or f"Mapa {self._contador}")
-        self.setTabToolTip(indice, "Doble clic para renombrar · clic del medio para cerrar")
+        self.actualizar_ayuda(indice)
         self.tabBar().setTabButton(indice, QTabBar.RightSide, self._crear_boton_cerrar(vista))
         if activar:
             self.setCurrentIndex(indice)
             vista.setFocus()
         self.pestanias_cambiadas.emit()
         return vista
+
+    def actualizar_ayuda(self, indice: int) -> None:
+        vista = self.widget(indice)
+        ruta = vista.ruta if isinstance(vista, VistaMapa) else None
+        archivo = f"Archivo: {ruta}" if ruta else "Sin guardar en un archivo (Ctrl+S)"
+        self.setTabToolTip(indice, f"{archivo}\nDoble clic para renombrar · clic del medio para cerrar")
+
+    def indice_con_ruta(self, ruta: str) -> int:
+        """Índice de la pestaña que ya tiene abierto ese archivo, o -1."""
+        destino = os.path.normcase(os.path.abspath(ruta))
+        for i in range(self.count()):
+            vista = self.widget(i)
+            if isinstance(vista, VistaMapa) and vista.ruta and os.path.normcase(os.path.abspath(vista.ruta)) == destino:
+                return i
+        return -1
 
     def _crear_boton_cerrar(self, vista: VistaMapa) -> QToolButton:
         boton = QToolButton()
@@ -94,7 +116,7 @@ class AreaDeTrabajo(QTabWidget):
         vista = self.widget(indice)
         if not isinstance(vista, VistaMapa):
             return
-        self._historial.append({"titulo": self.tabText(indice), "datos": vista.escena.a_dict()})
+        self._historial.append({"titulo": self.tabText(indice), "datos": vista.escena.a_dict(), "ruta": vista.ruta})
         del self._historial[:-MAXIMO_HISTORIAL]
         self.removeTab(indice)
         vista.deleteLater()
@@ -111,7 +133,7 @@ class AreaDeTrabajo(QTabWidget):
         if not self._historial:
             return False
         ultima = self._historial.pop()
-        self.nuevo_mapa(ultima["titulo"], ultima["datos"])
+        self.nuevo_mapa(ultima["titulo"], ultima["datos"], ruta=ultima.get("ruta"))
         return True
 
     def duplicar(self, indice: int | None = None) -> None:
@@ -187,7 +209,7 @@ class AreaDeTrabajo(QTabWidget):
     def a_dict(self) -> dict[str, Any]:
         return {
             "pestanias": [
-                {"titulo": self.tabText(i), "datos": vista.escena.a_dict()}
+                {"titulo": self.tabText(i), "datos": vista.escena.a_dict(), "ruta": vista.ruta}
                 for i in range(self.count())
                 if isinstance(vista := self.widget(i), VistaMapa)
             ],
@@ -199,9 +221,11 @@ class AreaDeTrabajo(QTabWidget):
         abiertas = 0
         for pestania in sesion.get("pestanias") or []:
             try:
-                self.nuevo_mapa(str(pestania["titulo"]), pestania["datos"], activar=False)
+                ruta = pestania.get("ruta")
+                self.nuevo_mapa(str(pestania["titulo"]), pestania["datos"], activar=False,
+                                ruta=ruta if isinstance(ruta, str) else None)
                 abiertas += 1
-            except (KeyError, TypeError) as error:
+            except (KeyError, TypeError, AttributeError) as error:
                 log_error(f"Pestaña de la sesión ignorada: {error}")
         if abiertas:
             activa = sesion.get("activa", 0)

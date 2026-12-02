@@ -4,6 +4,9 @@
 - Arrastrar desde la zona vacía de las pestañas o el logo mueve la ventana (con Aero Snap,
   porque usa el movimiento nativo del sistema). Doble clic maximiza / restaura.
 - Los bordes (5 px) redimensionan cuando la ventana no está maximizada.
+- Cursor: las flechas de redimensionar se ponen en la raíz y los widgets de adentro las heredan,
+  así que al entrar a cualquier hijo directo se sacan (si no, con un movimiento rápido del mouse
+  quedaban «pegadas» en toda la ventana).
 """
 
 from __future__ import annotations
@@ -36,7 +39,26 @@ class MarcoVentana(QObject):
             widget.installEventFilter(self)
         raiz.setMouseTracking(True)
         raiz.installEventFilter(self)
+        self._hijos_raiz: set[QWidget] = set()
+        self._cursor_de_borde = False
+        self.vigilar_hijos()
         self.actualizar_estado()
+
+    def vigilar_hijos(self) -> None:
+        """Escucha el Enter de los hijos directos de la raíz para limpiar el cursor de borde."""
+        for hijo in self.raiz.findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+            if hijo not in self._hijos_raiz:
+                hijo.installEventFilter(self)
+                self._hijos_raiz.add(hijo)
+
+    def _poner_cursor_de_borde(self, forma: Qt.CursorShape | None) -> None:
+        if forma is None:
+            if self._cursor_de_borde:
+                self.raiz.unsetCursor()
+                self._cursor_de_borde = False
+        else:
+            self.raiz.setCursor(forma)
+            self._cursor_de_borde = True
 
     # --- armado ---
     def _crear_esquina_izquierda(self) -> None:
@@ -95,6 +117,8 @@ class MarcoVentana(QObject):
         self.btn_max.setToolTip("Restaurar" if maximizada else "Maximizar")
         margen = 0 if maximizada else MARGEN_REDIMENSION
         self.raiz.layout().setContentsMargins(margen, margen, margen, margen)
+        if maximizada:
+            self._poner_cursor_de_borde(None)
 
     def alternar_maximizado(self) -> None:
         if self.ventana.isMaximized():
@@ -172,13 +196,13 @@ class MarcoVentana(QObject):
             else:
                 self._mover()
             return True
+        if objeto in self._hijos_raiz and tipo == QEvent.Enter:
+            self._poner_cursor_de_borde(None)
+            return False
         if objeto is self.raiz and not self.ventana.isMaximized():
             if tipo == QEvent.MouseMove:
                 bordes = self._bordes(evento.position().toPoint())
-                if bordes is None:
-                    self.raiz.unsetCursor()
-                else:
-                    self.raiz.setCursor(self._cursor(bordes))
+                self._poner_cursor_de_borde(None if bordes is None else self._cursor(bordes))
             elif tipo == QEvent.MouseButtonPress and evento.button() == Qt.LeftButton:
                 bordes = self._bordes(evento.position().toPoint())
                 manija = self.ventana.windowHandle()
@@ -186,5 +210,5 @@ class MarcoVentana(QObject):
                     manija.startSystemResize(bordes)
                     return True
             elif tipo == QEvent.Leave:
-                self.raiz.unsetCursor()
+                self._poner_cursor_de_borde(None)
         return False

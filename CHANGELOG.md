@@ -5,6 +5,24 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 ## [Sin publicar]
 
+### ✨ Agregado
+- 📂 **Abrir y guardar mapas** (Ctrl+O, Ctrl+S, Ctrl+Shift+S, o arrastrando el `.json` a la ventana), **compatibles con MindWeaver 1**: abre lo que exporta el 1 y guarda en su mismo formato, así el archivo sirve en las dos versiones. Nada se pierde: descripciones, colores, puertos, «dientes» y dibujos viajan intactos.
+- 🖼️ Los dibujos del 1 (textos, flechas, rectángulos y elipses) se ven en el lienzo; las conexiones inalámbricas, punteadas; los nodos con color propio llevan una franja de ese color y la descripción aparece al pasar el mouse.
+- 🧩 **Plantillas** (MAPA › Desde plantilla, Ctrl+Shift+N): lluvia de ideas, proyecto, FODA, semana, estudio, el ejemplo del café del 1 y un **mapa gigante** de los nodos que quieras para probar el rendimiento.
+- 🪄 **Ordenar mapa** (Ctrl+Shift+O): acomoda las ramas a los dos lados de la idea central.
+- ⌨️ Mientras escribís en un nodo: Tab termina y crea un hijo, Ctrl+Enter crea un hermano.
+
+### 🔧 Cambiado
+- ⚡ Rendimiento para mapas grandes: alejados, los nodos se dibujan simplificados; se cachean como imagen; el lienzo crece solo y el zoom llega más lejos (1%). 3000 nodos se arman en ~1 s y se mueven fluidos.
+- 📝 Los textos largos de los nodos se cortan en varias líneas.
+
+### 🐛 Corregido
+- 🖱️ El cursor de redimensionar (flechas) quedaba «pegado» en toda la ventana si el mouse entraba rápido desde el borde.
+- 🖱️ Cursores claros: mano sobre los nodos (cerrada al arrastrar) y cursor de texto al editar.
+- ⌨️ Mientras escribís en un nodo, Supr borra letras y no el nodo, y Tab ya no mete un tabulador.
+- ✨ El halo de selección ya no deja rastros al mover un nodo.
+- 🌳 Borrar ramas muy profundas o con ciclos (mapas del 1) ya no puede colgarse.
+
 ## [0.2.0] - 2026-12-01
 
 🧲 La arquitectura y la estética de MAGNETO llegan a MindWeaver 2: ribbon con colores, ventana sin marco, temas, actualizaciones y un montón de atajos.

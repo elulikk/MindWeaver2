@@ -1,9 +1,19 @@
-"""Diálogos: novedades (changelog), actualización disponible y atajos de teclado."""
+"""Diálogos: novedades (changelog), actualización disponible, atajos de teclado y plantillas."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
 
 from mindweaver2.core.actualizador import InfoActualizacion
 
@@ -75,3 +85,43 @@ def dialogo_atajos(filas: list[tuple[str, str]], parent: QWidget | None = None) 
     dialogo.texto.setAlignment(Qt.AlignLeft)
     dialogo.agregar_boton("Cerrar", dialogo.accept, principal=True)
     return dialogo
+
+
+class DialogoPlantillas(QDialog):
+    """Lista de plantillas: doble clic o «Crear» abre la elegida en una pestaña nueva."""
+
+    def __init__(self, plantillas, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Nuevo mapa desde plantilla")
+        self.resize(520, 460)
+        self._plantillas = list(plantillas)
+        columna = QVBoxLayout(self)
+        columna.setContentsMargins(18, 16, 18, 14)
+        columna.setSpacing(10)
+        titulo = QLabel("Elegí una plantilla")
+        titulo.setObjectName("tituloDialogo")
+        columna.addWidget(titulo)
+        self.lista = QListWidget()
+        self.lista.setObjectName("listaPlantillas")
+        for plantilla in self._plantillas:
+            item = QListWidgetItem(f"{plantilla.emoji}  {plantilla.nombre}\n      {plantilla.descripcion}")
+            item.setToolTip(plantilla.descripcion)
+            self.lista.addItem(item)
+        self.lista.setCurrentRow(0)
+        self.lista.itemDoubleClicked.connect(lambda _item: self.accept())
+        columna.addWidget(self.lista, 1)
+        fila = QHBoxLayout()
+        fila.addStretch(1)
+        cancelar = QPushButton("Cancelar")
+        cancelar.clicked.connect(self.reject)
+        crear = QPushButton("Crear")
+        crear.setProperty("variant", "primary")
+        crear.setDefault(True)
+        crear.clicked.connect(self.accept)
+        fila.addWidget(cancelar)
+        fila.addWidget(crear)
+        columna.addLayout(fila)
+
+    def elegida(self):
+        fila = self.lista.currentRow()
+        return self._plantillas[fila] if 0 <= fila < len(self._plantillas) else None

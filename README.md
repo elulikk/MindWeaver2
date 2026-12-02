@@ -34,17 +34,33 @@ Doble clic en `INICIAR_MINDWEAVER2.bat`, o:
 | Acción | Atajo |
 |---|---|
 | Buscar cualquier acción | Ctrl+K |
+| Abrir / guardar / guardar como | Ctrl+O / Ctrl+S / Ctrl+Shift+S |
+| Nuevo mapa desde plantilla | Ctrl+Shift+N |
+| Ordenar el mapa (ramas a los dos lados) | Ctrl+Shift+O |
 | Lista de atajos | F1 |
 | Nuevo mapa / duplicar / renombrar | Ctrl+N / Ctrl+D / Ctrl+R |
 | Cerrar mapa / reabrir el último cerrado | Ctrl+W (o clic del medio) / Ctrl+Shift+T |
 | Pestaña siguiente / anterior | Ctrl+Tab / Ctrl+Shift+Tab |
-| Agregar hijo / hermano | Tab / Ctrl+Enter |
+| Agregar hijo / hermano | Tab / Ctrl+Enter (también mientras se escribe) |
 | Editar texto del nodo | F2 o doble clic (Enter termina) |
 | Eliminar nodo con su rama | Supr |
 | Acercar / alejar / encuadrar | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Alternar tema claro / oscuro | Ctrl+Shift+L |
 
 Clic derecho en cualquier botón de la ribbon lo suma a la pestaña PRINCIPAL.
+
+### Archivos (compatibles con MindWeaver 1)
+
+**Abrir** (Ctrl+O, o arrastrar el `.json` a la ventana) acepta los archivos que exporta MindWeaver 1.
+**Guardar** escribe en ese mismo formato, así el archivo sigue abriéndose en el 1:
+descripciones, colores, puertos, «dientes», dibujos del lienzo y todo lo que el 2 todavía no usa
+viaja intacto. Los dibujos del 1 (textos, flechas, rectángulos y elipses) se ven, de solo lectura.
+La idea central del 2 se anota en una clave propia (`mindweaver2`) que el 1 ignora.
+
+### Plantillas
+
+MAPA › **Desde plantilla**: lluvia de ideas, proyecto, FODA, semana, estudio, el ejemplo del café del 1 y
+un **mapa gigante** (por defecto 3000 nodos) para probar el rendimiento.
 
 ### Actualizaciones
 
@@ -70,7 +86,7 @@ src/mindweaver2/
   app.py              arranque: splash + ventana
   core/               motor: rutas, log, configuración/sesión, versiones, actualizador
   ui/                 ventana sin marco, ribbon, buscador, pestañas, temas, splash, diálogos
-  modules/mapa/       lienzo del mapa: nodos, conexiones, escena y vista
+  modules/mapa/       lienzo (nodos, conexiones, escena, vista), archivos del 1, dibujos del 1 y plantillas
 tests/                tests con pytest (Qt en modo offscreen)
 ```
 

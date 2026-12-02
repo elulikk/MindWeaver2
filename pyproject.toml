@@ -24,3 +24,6 @@ version = { attr = "mindweaver2.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"mindweaver2.modules.mapa" = ["plantillas/*.json"]

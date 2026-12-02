@@ -143,6 +143,10 @@ QPushButton[variant="primary"]:hover { background: %(acento_fuerte)s; }
 QLineEdit { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 4px; padding: 4px 6px; }
 QTextBrowser { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 6px; padding: 8px; }
 QLabel#tituloDialogo { font-size: 13pt; font-weight: bold; }
+QListWidget#listaPlantillas { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 6px; padding: 4px; outline: none; }
+QListWidget#listaPlantillas::item { padding: 8px 6px; border-radius: 4px; }
+QListWidget#listaPlantillas::item:hover { background: %(hover)s; }
+QListWidget#listaPlantillas::item:selected { background: %(acento_suave)s; color: %(texto)s; }
 QMenu { background: %(panel)s; border: 1px solid %(borde)s; padding: 4px; }
 QMenu::item { padding: 5px 22px 5px 14px; border-radius: 3px; }
 QMenu::item:selected { background: %(acento_suave)s; }

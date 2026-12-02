@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import time
+from pathlib import Path
+
 from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QFrame,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -29,7 +34,15 @@ from mindweaver2.core.almacen import AlmacenJson
 from mindweaver2.core.logger import log_error, log_info
 from mindweaver2.core.versiones import leer_changelog_local
 from mindweaver2.ui.buscador import BuscadorAcciones
-from mindweaver2.ui.dialogos import dialogo_actualizacion, dialogo_atajos, dialogo_novedades
+from mindweaver2.modules.mapa.formato_v1 import (
+    EXTENSION,
+    FILTRO_ARCHIVOS,
+    ErrorArchivoMapa,
+    escribir_archivo,
+    leer_archivo,
+)
+from mindweaver2.modules.mapa.plantillas import NODOS_MAPA_GIGANTE, PLANTILLAS, Plantilla
+from mindweaver2.ui.dialogos import DialogoPlantillas, dialogo_actualizacion, dialogo_atajos, dialogo_novedades
 from mindweaver2.ui.marco import MarcoVentana
 from mindweaver2.ui.pestanias import AreaDeTrabajo
 from mindweaver2.ui.ribbon import DefinicionPestania, RegistroAcciones, Ribbon
@@ -43,6 +56,7 @@ DISPOSICION_RIBBON = [
         "MAPA",
         "cyan",
         [
+            ("Archivo", ["archivo.abrir", "archivo.guardar", "archivo.guardar_como", "mapa.plantilla"]),
             ("Pestañas", ["mapa.nuevo", "mapa.duplicar", "mapa.renombrar", "mapa.cerrar", "mapa.reabrir"]),
             ("Nodos", ["nodo.hijo", "nodo.hermano", "nodo.editar", "nodo.eliminar"]),
         ],
@@ -52,6 +66,7 @@ DISPOSICION_RIBBON = [
         "violeta",
         [
             ("Zoom", ["vista.acercar", "vista.alejar", "vista.centrar"]),
+            ("Orden", ["vista.ordenar"]),
             ("Tema", ["vista.tema_oscuro", "vista.tema_claro"]),
         ],
     ),
@@ -76,6 +91,7 @@ class VentanaPrincipal(QMainWindow):
         self._reiniciando = False
         self.setWindowTitle(f"MindWeaver 2 — v{__version__}")
         self.setMinimumSize(760, 480)
+        self.setAcceptDrops(True)
 
         raiz = QWidget()
         raiz.setObjectName("raizVentana")
@@ -123,6 +139,14 @@ class VentanaPrincipal(QMainWindow):
         r("mapa.renombrar", "Renombrar", "🏷️", lambda: a.renombrar(), "Ctrl+R", "Cambia el nombre de la pestaña")
         r("mapa.cerrar", "Cerrar\nmapa", "✖️", a.cerrar_actual, "Ctrl+W", "Cierra la pestaña (se puede reabrir)")
         r("mapa.reabrir", "Reabrir\ncerrado", "♻️", self._reabrir, "Ctrl+Shift+T", "Vuelve a abrir el último mapa cerrado")
+        r("archivo.abrir", "Abrir", "📂", lambda: self.abrir_archivo(), "Ctrl+O",
+          "Abre un mapa .json (de MindWeaver 1 o 2)")
+        r("archivo.guardar", "Guardar", "💾", self.guardar_archivo, "Ctrl+S",
+          "Guarda el mapa en su archivo (formato compatible con MindWeaver 1)")
+        r("archivo.guardar_como", "Guardar\ncomo…", "📝", self.guardar_archivo_como, "Ctrl+Shift+S",
+          "Guarda el mapa en un archivo nuevo")
+        r("mapa.plantilla", "Desde\nplantilla", "🧩", self.nuevo_desde_plantilla, "Ctrl+Shift+N",
+          "Abre un mapa nuevo a partir de una plantilla")
         r("mapa.siguiente", "Pestaña siguiente", "➡️", a.siguiente, "Ctrl+Tab")
         r("mapa.anterior", "Pestaña anterior", "⬅️", a.anterior, "Ctrl+Shift+Tab")
         r("nodo.hijo", "Agregar\nhijo", "🌱", self._en_escena(lambda e: e.agregar_hijo()), "Tab", "Agrega un nodo hijo al elegido")
@@ -133,6 +157,8 @@ class VentanaPrincipal(QMainWindow):
         r("vista.acercar", "Acercar", "🔍", self._en_vista(lambda v: v.acercar()), ["Ctrl++", "Ctrl+="])
         r("vista.alejar", "Alejar", "🔎", self._en_vista(lambda v: v.alejar()), "Ctrl+-")
         r("vista.centrar", "Encuadrar", "🎯", self._en_vista(lambda v: v.encuadrar()), "Ctrl+0", "Muestra todo el mapa")
+        r("vista.ordenar", "Ordenar\nmapa", "🪄", self._ordenar_mapa, "Ctrl+Shift+O",
+          "Acomoda las ramas a los dos lados de la idea central")
         oscuro = r("vista.tema_oscuro", "Tema\noscuro", "🌙", lambda: self.aplicar_tema("oscuro"))
         claro = r("vista.tema_claro", "Tema\nclaro", "☀️", lambda: self.aplicar_tema("claro"))
         r("vista.alternar_tema", "Alternar tema claro / oscuro", "🌓", self._alternar_tema, "Ctrl+Shift+L")
@@ -174,6 +200,130 @@ class VentanaPrincipal(QMainWindow):
         borrados = escena.eliminar_seleccionados()
         if borrados:
             self.barra_estado.showMessage(f"Se borraron {borrados} nodo(s).", 4000)
+
+    def _ordenar_mapa(self) -> None:
+        escena = self.area.escena_actual()
+        if escena is None:
+            return
+        acomodados = escena.ordenar()
+        vista = self.area.vista_actual()
+        if vista is not None:
+            vista.encuadrar()
+        self.barra_estado.showMessage(f"Mapa ordenado ({acomodados} nodos).", 4000)
+
+    # --- archivos ---
+    def abrir_archivo(self, ruta: str | None = None) -> bool:
+        if not ruta:
+            ruta, _filtro = QFileDialog.getOpenFileName(self, "Abrir mapa", self._carpeta_archivos(), FILTRO_ARCHIVOS)
+            if not ruta:
+                return False
+        ya_abierta = self.area.indice_con_ruta(ruta)
+        if ya_abierta >= 0:
+            self.area.setCurrentIndex(ya_abierta)
+            self.barra_estado.showMessage("Ese mapa ya estaba abierto.", 3000)
+            return True
+        inicio = time.perf_counter()
+        try:
+            titulo, datos = leer_archivo(ruta)
+        except ErrorArchivoMapa as error:
+            log_error(str(error))
+            QMessageBox.warning(self, "Abrir mapa", str(error))
+            return False
+        vista = self.area.nuevo_mapa(titulo, datos, ruta=ruta)
+        vista.encuadrar()
+        self.config.guardar_valor("carpeta_archivos", str(Path(ruta).parent))
+        segundos = time.perf_counter() - inicio
+        cantidad = vista.escena.cantidad_nodos()
+        log_info(f"Mapa abierto: {ruta} ({cantidad} nodos, {segundos:.2f} s)")
+        self.barra_estado.showMessage(f"Abierto «{Path(ruta).name}»: {cantidad} nodos en {segundos:.2f} s.", 6000)
+        return True
+
+    def guardar_archivo(self) -> bool:
+        vista = self.area.vista_actual()
+        if vista is None:
+            return False
+        if not vista.ruta:
+            return self.guardar_archivo_como()
+        return self._escribir(vista, vista.ruta)
+
+    def guardar_archivo_como(self, ruta: str | None = None) -> bool:
+        vista = self.area.vista_actual()
+        if vista is None:
+            return False
+        if not ruta:
+            nombre = self.area.tabText(self.area.currentIndex())
+            sugerido = vista.ruta or str(Path(self._carpeta_archivos()) / f"{nombre}{EXTENSION}")
+            ruta, _filtro = QFileDialog.getSaveFileName(self, "Guardar mapa", sugerido, FILTRO_ARCHIVOS)
+            if not ruta:
+                return False
+        if not Path(ruta).suffix:
+            ruta += EXTENSION
+        if not self._escribir(vista, ruta):
+            return False
+        indice = self.area.indexOf(vista)
+        vista.ruta = ruta
+        self.area.setTabText(indice, Path(ruta).stem)
+        self.area.actualizar_ayuda(indice)
+        self.config.guardar_valor("carpeta_archivos", str(Path(ruta).parent))
+        self.guardar_sesion()
+        return True
+
+    def _escribir(self, vista, ruta: str) -> bool:
+        try:
+            escribir_archivo(ruta, vista.escena.a_dict(), self.area.tabText(self.area.indexOf(vista)))
+        except ErrorArchivoMapa as error:
+            log_error(str(error))
+            QMessageBox.warning(self, "Guardar mapa", str(error))
+            return False
+        log_info(f"Mapa guardado: {ruta}")
+        self.barra_estado.showMessage(f"Guardado en «{Path(ruta).name}» (también se abre en MindWeaver 1).", 5000)
+        return True
+
+    def _carpeta_archivos(self) -> str:
+        carpeta = self.config.obtener("carpeta_archivos")
+        return carpeta if isinstance(carpeta, str) and Path(carpeta).is_dir() else str(Path.home())
+
+    def dragEnterEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        if any(url.toLocalFile().lower().endswith(EXTENSION) for url in evento.mimeData().urls()):
+            evento.acceptProposedAction()
+
+    def dropEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        for url in evento.mimeData().urls():
+            ruta = url.toLocalFile()
+            if ruta.lower().endswith(EXTENSION):
+                self.abrir_archivo(ruta)
+        evento.acceptProposedAction()
+
+    # --- plantillas ---
+    def nuevo_desde_plantilla(self) -> None:
+        dialogo = DialogoPlantillas(PLANTILLAS, self)
+        if dialogo.exec() != QDialog.Accepted or dialogo.elegida() is None:
+            return
+        self.crear_desde_plantilla(dialogo.elegida())
+
+    def crear_desde_plantilla(self, plantilla: Plantilla, cantidad: int | None = None) -> None:
+        if plantilla.pide_cantidad and cantidad is None:
+            cantidad, aceptado = QInputDialog.getInt(
+                self, plantilla.nombre, "¿Cuántos nodos?", NODOS_MAPA_GIGANTE, 10, 50_000, 500
+            )
+            if not aceptado:
+                return
+        inicio = time.perf_counter()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            datos = plantilla.crear(cantidad) if plantilla.pide_cantidad else plantilla.crear()
+            vista = self.area.nuevo_mapa(plantilla.nombre, datos)
+            vista.encuadrar()
+        except (OSError, ValueError, KeyError) as error:
+            log_error(f"No se pudo crear la plantilla {plantilla.id}: {error}", con_traza=True)
+            QMessageBox.warning(self, "Plantillas", f"No se pudo crear «{plantilla.nombre}».\n\n{error}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        segundos = time.perf_counter() - inicio
+        cantidad_nodos = vista.escena.cantidad_nodos()
+        log_info(f"Plantilla {plantilla.id}: {cantidad_nodos} nodos en {segundos:.2f} s")
+        self.barra_estado.showMessage(f"«{plantilla.nombre}»: {cantidad_nodos} nodos en {segundos:.2f} s.", 6000)
 
     def _reabrir(self) -> None:
         if not self.area.reabrir_ultima():
@@ -242,7 +392,7 @@ class VentanaPrincipal(QMainWindow):
         vista = self.area.vista_actual()
         if vista is None:
             return
-        nodos = len(vista.escena.nodos())
+        nodos = vista.escena.cantidad_nodos()
         self.etiqueta_estado.setText(f"{nodos} nodo{'s' if nodos != 1 else ''}  ·  zoom {round(vista.zoom_actual() * 100)}%")
 
     # --- tareas en segundo plano ---
