@@ -101,6 +101,7 @@ def menu_nodo(vista: VistaMapa, nodo: NodoMapa) -> QMenu:
         _accion(menu, "✍️  Editar texto", nodo.etiqueta.empezar_edicion, "F2")
         menu.addSeparator()
         _accion(menu, "🌱  Agregar hijo", lambda: escena.agregar_hijo(nodo), "Tab")
+        _accion(menu, "🌳  Agregar padre", lambda: escena.agregar_padre(nodo), "Shift+Tab", habilitada=not nodo.es_raiz)
 
         def hermano() -> None:
             escena._seleccionar_solo(nodo)

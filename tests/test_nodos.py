@@ -2,7 +2,8 @@
 
 import json
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
 
@@ -234,4 +235,109 @@ def test_acciones_de_la_ribbon(app):
     assert escena.raiz.fijado
     ventana.registro.obtener("nodo.conectar").trigger()
     assert ventana.area.vista_actual().conectando
+    ventana.close()
+
+
+# --- conectar con eventos de mouse reales y agregar padre ---
+
+
+def _vista_con_dos_nodos():
+    escena = EscenaMapa()
+    vista = VistaMapa(escena)
+    vista.resize(900, 600)
+    vista.show()
+    hijo = escena.agregar_hijo(editar=False)
+    suelto = escena.agregar_nodo_suelto(QPointF(150, 220), editar=False)
+    vista.centerOn(QPointF(100, 100))
+    QTest.qWait(10)
+    return escena, vista, hijo, suelto
+
+
+def _clic_en(vista, nodo):
+    punto = vista.mapFromScene(nodo.sceneBoundingRect().center())
+    QTest.mouseMove(vista.viewport(), punto)
+    QTest.mousePress(vista.viewport(), Qt.LeftButton, Qt.NoModifier, punto)
+    QTest.mouseRelease(vista.viewport(), Qt.LeftButton, Qt.NoModifier, punto)
+
+
+def test_conectar_con_el_mouse(app):
+    escena, vista, hijo, suelto = _vista_con_dos_nodos()
+    vista.empezar_conexion(hijo)
+    # La línea guía sigue al mouse y su punta queda justo bajo el cursor, encima del nodo destino.
+    punto = vista.mapFromScene(suelto.sceneBoundingRect().center())
+    QTest.mouseMove(vista.viewport(), punto)
+    assert vista._linea_guia.line().p2() == vista.mapToScene(punto)
+    _clic_en(vista, suelto)
+    assert escena.conexion_entre(hijo, suelto) is not None
+    assert not vista.conectando and escena.seleccionado() is suelto
+    # Un clic en el vacío cancela sin conectar nada.
+    vista.empezar_conexion(suelto)
+    QTest.mouseClick(vista.viewport(), Qt.LeftButton, Qt.NoModifier, vista.mapFromScene(QPointF(900, 900)))
+    assert not vista.conectando
+
+
+def test_conectar_desde_el_menu_de_clic_derecho(app):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QContextMenuEvent
+    from PySide6.QtWidgets import QApplication
+
+    escena, vista, hijo, suelto = _vista_con_dos_nodos()
+    punto = vista.mapFromScene(hijo.sceneBoundingRect().center())
+
+    def elegir_en_el_menu() -> None:
+        menu = QApplication.activePopupWidget()
+        accion = _accion(menu, "Conectar con otro nodo")
+        menu.setActiveAction(accion)
+        QTest.keyClick(menu, Qt.Key_Return)
+
+    QTimer.singleShot(50, elegir_en_el_menu)
+    evento = QContextMenuEvent(QContextMenuEvent.Mouse, punto, vista.viewport().mapToGlobal(punto))
+    QApplication.sendEvent(vista.viewport(), evento)  # bloquea en QMenu.exec hasta elegir
+    assert vista.conectando
+    _clic_en(vista, suelto)
+    assert escena.conexion_entre(hijo, suelto) is not None
+
+
+def test_agregar_padre(app):
+    escena = EscenaMapa()
+    hijo = escena.agregar_hijo(editar=False)
+    nieto = escena.agregar_hijo(hijo, editar=False)
+    x_nieto = nieto.pos().x()
+    assert escena.agregar_padre(escena.raiz) is None  # la idea central no lleva padre
+
+    nuevo = escena.agregar_padre(hijo, editar=False)
+    assert escena.padre_de(nuevo) is escena.raiz and escena.padre_de(hijo) is nuevo
+    assert escena.conexion_entre(escena.raiz, hijo) is None
+    assert escena.seleccionado() is nuevo
+    # La rama se corrió para hacerle lugar: nada se pisa.
+    assert not nuevo.sceneBoundingRect().intersects(hijo.sceneBoundingRect())
+    assert nuevo.sceneBoundingRect().right() < hijo.sceneBoundingRect().left()
+    assert nieto.pos().x() > x_nieto and escena.padre_de(nieto) is hijo
+
+    suelto = escena.agregar_nodo_suelto(QPointF(600, 400), editar=False)
+    padre_suelto = escena.agregar_padre(suelto, editar=False)
+    assert escena.padre_de(suelto) is padre_suelto and escena.padre_de(padre_suelto) is None
+    assert padre_suelto.sceneBoundingRect().right() < suelto.sceneBoundingRect().left()
+
+
+def test_agregar_padre_desde_menu_ribbon_y_teclado(app):
+    escena = EscenaMapa()
+    vista = VistaMapa(escena)
+    hijo = escena.agregar_hijo(editar=False)
+    menu_raiz = crear_menu(vista, escena.raiz, QPointF())
+    assert not _accion(menu_raiz, "Agregar padre").isEnabled()
+    _accion(crear_menu(vista, hijo, QPointF()), "Agregar padre").trigger()
+    assert escena.padre_de(hijo) is escena.seleccionado() and escena.seleccionado().etiqueta.editando
+    # Shift+Tab mientras se escribe: termina y le agrega otro padre.
+    medio = escena.seleccionado()
+    # Sin pantalla la escena no queda activa: la tecla se le entrega directo al texto con foco.
+    escena.focusItem().sceneEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_Backtab, Qt.ShiftModifier))
+    assert escena.padre_de(medio) is escena.seleccionado() and not medio.etiqueta.editando
+
+    ventana = VentanaPrincipal(crear_configuracion(), crear_sesion())
+    assert ventana.ribbon.ubicacion("nodo.padre") == ("MAPA", "NODOS")
+    escena = ventana.area.escena_actual()
+    hijo = escena.agregar_hijo(editar=False)
+    ventana.registro.obtener("nodo.padre").trigger()
+    assert escena.padre_de(hijo) is escena.seleccionado() is not None
     ventana.close()

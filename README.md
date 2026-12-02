@@ -41,7 +41,7 @@ Doble clic en `INICIAR_MINDWEAVER2.bat`, o:
 | Nuevo mapa / duplicar / renombrar | Ctrl+N / Ctrl+D / Ctrl+R |
 | Cerrar mapa / reabrir el último cerrado | Ctrl+W (o clic del medio) / Ctrl+Shift+T |
 | Pestaña siguiente / anterior | Ctrl+Tab / Ctrl+Shift+Tab |
-| Agregar hijo / hermano | Tab / Ctrl+Enter (también mientras se escribe) |
+| Agregar hijo / hermano / padre | Tab / Ctrl+Enter / Shift+Tab (también mientras se escribe) |
 | Abrir el editor del nodo (descripción, color, dificultad, dientes…) | Doble clic o Enter |
 | Editar solo el texto del nodo | F2 (Enter termina) |
 | Marcar como completado | Ctrl+Espacio |
@@ -50,6 +50,8 @@ Doble clic en `INICIAR_MINDWEAVER2.bat`, o:
 | Alternar tema claro / oscuro | Ctrl+Shift+L |
 
 Clic derecho en un nodo, una conexión o el lienzo vacío abre su menú (con varios nodos elegidos, lo que cambies se aplica a todos).
+«Agregar padre» mete un nodo nuevo entre el nodo y su padre (a un nodo suelto le da padre; la idea central no lleva).
+«Conectar con otro nodo» (o MAPA › Conectar nodos) tira una línea punteada que sigue al mouse: clic en otro nodo para conectarlo, Escape o clic en el vacío para cancelar.
 Clic derecho en cualquier botón de la ribbon lo suma a la pestaña PRINCIPAL.
 
 ### Archivos (compatibles con MindWeaver 1)

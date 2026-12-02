@@ -59,7 +59,7 @@ DISPOSICION_RIBBON = [
         [
             ("Archivo", ["archivo.abrir", "archivo.guardar", "archivo.guardar_como", "mapa.plantilla"]),
             ("Pestañas", ["mapa.nuevo", "mapa.duplicar", "mapa.renombrar", "mapa.cerrar", "mapa.reabrir"]),
-            ("Nodos", ["nodo.hijo", "nodo.hermano", "nodo.abrir", "nodo.editar", "nodo.eliminar"]),
+            ("Nodos", ["nodo.hijo", "nodo.hermano", "nodo.padre", "nodo.abrir", "nodo.editar", "nodo.eliminar"]),
             ("Estado", ["nodo.completado", "nodo.fijar", "nodo.conectar"]),
         ],
     ),
@@ -154,6 +154,8 @@ class VentanaPrincipal(QMainWindow):
         r("nodo.hijo", "Agregar\nhijo", "🌱", self._en_escena(lambda e: e.agregar_hijo()), "Tab", "Agrega un nodo hijo al elegido")
         r("nodo.hermano", "Agregar\nhermano", "🌿", self._en_escena(lambda e: e.agregar_hermano()),
           ["Ctrl+Return", "Ctrl+Enter"], "Agrega un nodo al lado del elegido")
+        r("nodo.padre", "Agregar\npadre", "🌳", self._agregar_padre, "Shift+Tab",
+          "Mete un nodo nuevo entre el elegido y su padre (o le da padre a un nodo suelto)")
         r("nodo.abrir", "Abrir\nnodo", "📝", self._abrir_nodo, None,
           "Abre el editor del nodo: descripción, color, dificultad, tiempo, dientes… (doble clic o Enter)")
         r("nodo.editar", "Editar\ntexto", "✍️", self._editar_nodo, "F2", "Edita el texto del nodo elegido")
@@ -215,6 +217,14 @@ class VentanaPrincipal(QMainWindow):
         elegidos = [n for n in escena.selectedItems() if isinstance(n, NodoMapa)]
         if elegidos:
             escena.cambiar_dato(elegidos, clave, not all(bool(n.extra.get(clave)) for n in elegidos))
+
+    def _agregar_padre(self) -> None:
+        escena = self.area.escena_actual()
+        nodo = escena.seleccionado() if escena else None
+        if nodo is None:
+            self.barra_estado.showMessage("Elegí el nodo al que querés agregarle un padre.", 3000)
+        elif escena.agregar_padre(nodo) is None:
+            self.barra_estado.showMessage("La idea central no puede tener padre.", 3000)
 
     def _conectar_nodo(self) -> None:
         vista = self.area.vista_actual()
