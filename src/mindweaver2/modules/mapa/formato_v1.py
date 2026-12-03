@@ -82,6 +82,38 @@ def _elegir_raiz(nodos: list[dict[str, Any]], conexiones: list[tuple[int, int, d
     return min(candidatos, key=lambda i: (_numero(nodos[i].get("orderIndex", nodos[i]["id"])), nodos[i]["id"]))
 
 
+def _medidas(tamanio: Any) -> tuple[int, int] | None:
+    """(ancho, alto) de un `size` del 1, o None si no sirve."""
+    if not isinstance(tamanio, dict):
+        return None
+    try:
+        return round(float(tamanio["width"])), round(float(tamanio["height"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _es_tamanio_manual(nodo: dict[str, Any], propio: dict[str, Any]) -> bool:
+    """¿El `size` de este nodo lo eligió el usuario?
+
+    El 1 guarda siempre un tamaño; el de fábrica (180×80) cuenta como automático. Cuando el 2 guarda
+    un nodo automático con otro tamaño, lo anota en `mindweaver2.tamanioAuto` (y si el usuario eligió
+    justo 180×80, en `mindweaver2.tamanioManual`), así al reabrir se respeta lo que era.
+    """
+    medidas = _medidas(nodo.get("size"))
+    if medidas is None:
+        return False
+    clave = str(nodo["id"])
+    manuales = propio.get("tamanioManual") if isinstance(propio.get("tamanioManual"), list) else []
+    if nodo["id"] in manuales:
+        return True
+    if medidas == (TAMANIO_NODO_V1["width"], TAMANIO_NODO_V1["height"]):
+        return False
+    automaticos = propio.get("tamanioAuto") if isinstance(propio.get("tamanioAuto"), dict) else {}
+    anotado = automaticos.get(clave)
+    # Si el 1 lo cambió después de que el 2 lo guardó como automático, gana el tamaño nuevo.
+    return not (isinstance(anotado, list) and _medidas({"width": anotado[0], "height": anotado[-1]}) == medidas)
+
+
 def v1_a_mapa(datos: dict[str, Any]) -> dict[str, Any]:
     """Convierte un archivo de MindWeaver 1 al formato interno del 2."""
     nodos_v1: list[dict[str, Any]] = []
@@ -112,6 +144,7 @@ def v1_a_mapa(datos: dict[str, Any]) -> dict[str, Any]:
                 "x": _numero(posicion.get("x")),
                 "y": _numero(posicion.get("y")),
                 "raiz": i == raiz,
+                "tamanio_manual": _es_tamanio_manual(nodo, propio),
                 "extra": {k: v for k, v in nodo.items() if k not in ("pos", "title")},
             })
     else:
@@ -172,11 +205,19 @@ def mapa_a_v1(datos: dict[str, Any], titulo: str) -> dict[str, Any]:
 
     nodos_v1 = []
     raiz_id = None
+    tamanio_auto: dict[str, list[int]] = {}
+    tamanio_manual: list[int] = []
+    por_defecto = (TAMANIO_NODO_V1["width"], TAMANIO_NODO_V1["height"])
     for i, (nodo, extra) in enumerate(zip(nodos, extras)):
         tamanio = extra.get("size") if isinstance(extra.get("size"), dict) else {
             "width": max(TAMANIO_NODO_V1["width"], int(nodo.get("ancho", 0))),
             "height": max(TAMANIO_NODO_V1["height"], int(nodo.get("alto", 0))),
         }
+        medidas = _medidas(tamanio)
+        if nodo.get("tamanio_manual") and medidas == por_defecto:
+            tamanio_manual.append(ids[i])
+        elif not nodo.get("tamanio_manual") and medidas is not None and medidas != por_defecto:
+            tamanio_auto[str(ids[i])] = list(medidas)
         nodos_v1.append({
             **NODO_POR_DEFECTO_V1,
             **extra,
@@ -191,6 +232,12 @@ def mapa_a_v1(datos: dict[str, Any], titulo: str) -> dict[str, Any]:
         if nodo.get("raiz") and raiz_id is None:
             raiz_id = ids[i]
 
+    propio: dict[str, Any] = {"raiz": raiz_id, "version": __version__}
+    if tamanio_auto:
+        propio["tamanioAuto"] = tamanio_auto
+    if tamanio_manual:
+        propio["tamanioManual"] = tamanio_manual
+
     extra_mapa = datos.get("extra_mapa") if isinstance(datos.get("extra_mapa"), dict) else {}
     archivo = {**MAPA_POR_DEFECTO_V1, **extra_mapa}
     archivo["mininodes"] = [
@@ -202,7 +249,7 @@ def mapa_a_v1(datos: dict[str, Any], titulo: str) -> dict[str, Any]:
         "connections": conexiones_v1,
         "canvasTitle": titulo,
         "schemaVersion": max(ESQUEMA_V1, int(_numero(extra_mapa.get("schemaVersion")))),
-        CLAVE_MW2: {"raiz": raiz_id, "version": __version__},
+        CLAVE_MW2: propio,
     })
     return archivo
 

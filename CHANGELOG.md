@@ -18,6 +18,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - 🧩 **Plantillas** (MAPA › Desde plantilla, Ctrl+Shift+N): lluvia de ideas, proyecto, FODA, semana, estudio, el ejemplo del café del 1 y un **mapa gigante** de los nodos que quieras para probar el rendimiento.
 - 🪄 **Ordenar mapa** (Ctrl+Shift+O): acomoda las ramas a los dos lados de la idea central.
 - ⌨️ Mientras escribís en un nodo: Tab termina y crea un hijo, Ctrl+Enter crea un hermano.
+- ↘️ **Cambiar el tamaño de un nodo** arrastrando su esquina de abajo a la derecha (aparece al elegirlo o al pasar el mouse; tamaño mínimo 80×40). El texto se reacomoda al ancho nuevo, las conexiones lo siguen y los nodos fijados no cambian. Doble clic en la esquina vuelve al tamaño automático. El tamaño se guarda en el mismo campo que MindWeaver 1 (`size`), así se respeta en las dos versiones; los nodos del 1 que ya tenían otro tamaño se abren con él.
 
 ### 🔧 Cambiado
 - 📰 **Novedades al estilo de MindWeaver 1**: «Ver novedades» muestra una tarjeta por versión con la fecha, la más nueva resaltada en amarillo y cada cambio con su distintivo de color (Nuevo, Cambiado, Corregido, Quitado…), paginado de a cinco versiones, y suma la pestaña «Acerca de». El aviso de «Buscar actualizaciones» muestra las notas de la versión nueva igual. Sigue al tema claro u oscuro, y los enlaces toman el color de acento.
