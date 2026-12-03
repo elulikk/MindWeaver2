@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from mindweaver2.core.logger import log_info
@@ -41,6 +41,16 @@ TEMAS: dict[str, dict[str, str]] = {
         "estado": "#0b0d11",
         "exito": "#2ecc71",
         "estrella": "#f5b301",
+        # Historial de cambios: versión más nueva y distintivos por categoría (como en MindWeaver 1).
+        "version_ultima": "#facc15",
+        "insignia_texto": "#ffffff",
+        "cat_agregado": "#16a34a",
+        "cat_cambiado": "#2563eb",
+        "cat_corregido": "#dc2626",
+        "cat_eliminado": "#71717a",
+        "cat_obsoleto": "#ca8a04",
+        "cat_seguridad": "#9333ea",
+        "cat_otro": "#52525b",
     },
     "claro": {
         "nombre": "Claro",
@@ -65,6 +75,15 @@ TEMAS: dict[str, dict[str, str]] = {
         "estado": "#d5dce6",
         "exito": "#1e9e55",
         "estrella": "#d99a00",
+        "version_ultima": "#b7791f",
+        "insignia_texto": "#ffffff",
+        "cat_agregado": "#15803d",
+        "cat_cambiado": "#1d4ed8",
+        "cat_corregido": "#b91c1c",
+        "cat_eliminado": "#71717a",
+        "cat_obsoleto": "#a16207",
+        "cat_seguridad": "#7e22ce",
+        "cat_otro": "#52525b",
     },
 }
 TEMA_POR_DEFECTO = "oscuro"
@@ -211,6 +230,47 @@ QLabel#ayudaSuave { color: %(texto_suave)s; font-size: 8pt; }
 QListWidget#listaDientes { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 4px; padding: 3px; outline: none; }
 QListWidget#listaDientes::item { padding: 5px 6px; border-radius: 3px; }
 QListWidget#listaDientes::item:selected { background: %(acento_suave)s; color: %(texto)s; }
+/* --- Historial de cambios (Ver novedades / actualización), al estilo de MindWeaver 1 --- */
+QTabWidget#pestaniasInfo::pane { border: 1px solid %(borde)s; border-radius: 4px; top: -1px; background: %(fondo)s; }
+QTabWidget#pestaniasInfo > QTabBar::tab {
+    background: transparent; color: %(texto_suave)s; padding: 6px 16px; border: 1px solid transparent;
+    border-bottom: 2px solid transparent; margin-right: 2px;
+}
+QTabWidget#pestaniasInfo > QTabBar::tab:hover:!selected { color: %(texto)s; background: %(hover)s; }
+QTabWidget#pestaniasInfo > QTabBar::tab:selected { color: %(texto)s; border-bottom: 2px solid %(acento)s; font-weight: bold; }
+QScrollArea#scrollChangelog { background: %(fondo)s; border: none; }
+QFrame#marcoChangelog { background: %(fondo)s; border: 1px solid %(borde)s; border-radius: 6px; }
+QScrollArea#scrollChangelog QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; border: none; }
+QScrollArea#scrollChangelog QScrollBar::handle:vertical { background: %(borde)s; border-radius: 3px; min-height: 30px; }
+QScrollArea#scrollChangelog QScrollBar::handle:vertical:hover { background: %(texto_suave)s; }
+QScrollArea#scrollChangelog QScrollBar::add-line:vertical, QScrollArea#scrollChangelog QScrollBar::sub-line:vertical { height: 0px; }
+QScrollArea#scrollChangelog QScrollBar::add-page:vertical, QScrollArea#scrollChangelog QScrollBar::sub-page:vertical { background: none; }
+QWidget#contenidoChangelog { background: %(fondo)s; }
+QFrame#tarjetaVersion {
+    background: %(panel)s; border: 1px solid %(borde)s; border-left: 4px solid %(acento)s; border-radius: 8px;
+}
+QFrame#tarjetaVersion[ultima="true"] { border-left: 4px solid %(version_ultima)s; }
+QLabel#tituloVersion { font-size: 15pt; font-weight: bold; color: %(acento)s; }
+QLabel#tituloVersion[ultima="true"] { font-weight: 900; color: %(version_ultima)s; }
+QLabel#fechaVersion { color: %(texto_suave)s; font-size: 9pt; }
+QLabel#marcaVersion {
+    color: %(version_ultima)s; border: 1px solid %(version_ultima)s; border-radius: 9px; padding: 1px 9px;
+    font-size: 7.5pt; font-weight: bold;
+}
+QLabel#resumenVersion { color: %(texto_suave)s; font-style: italic; }
+QLabel#textoCambio { color: %(texto)s; font-size: 9.5pt; }
+QLabel#subtituloInfo { font-size: 12pt; font-weight: bold; color: %(acento)s; }
+QLabel#paginaChangelog { color: %(texto_suave)s; }
+QLabel#insigniaCambio {
+    color: %(insignia_texto)s; background: %(cat_otro)s; border-radius: 9px; padding: 2px 6px;
+    font-size: 7.5pt; font-weight: bold;
+}
+QLabel#insigniaCambio[categoria="agregado"] { background: %(cat_agregado)s; }
+QLabel#insigniaCambio[categoria="cambiado"] { background: %(cat_cambiado)s; }
+QLabel#insigniaCambio[categoria="corregido"] { background: %(cat_corregido)s; }
+QLabel#insigniaCambio[categoria="eliminado"] { background: %(cat_eliminado)s; }
+QLabel#insigniaCambio[categoria="obsoleto"] { background: %(cat_obsoleto)s; }
+QLabel#insigniaCambio[categoria="seguridad"] { background: %(cat_seguridad)s; }
 QToolTip { background: %(panel)s; color: %(texto)s; border: 1px solid %(borde)s; padding: 4px; }
 QGraphicsView { border: none; }
 QProgressBar { border: 1px solid %(borde)s; border-radius: 4px; background: %(fondo)s; text-align: center; }
@@ -254,5 +314,10 @@ def aplicar_tema(app: QApplication, nombre: str | None) -> dict[str, str]:
     tema = obtener_tema(nombre)
     app.setStyle("Fusion")
     app.setStyleSheet(construir_qss(tema["id"]))
+    # Los enlaces de QLabel / QTextBrowser toman el color de la paleta, no del QSS: que sigan al acento.
+    paleta = app.palette()
+    for rol in (QPalette.Link, QPalette.LinkVisited):
+        paleta.setColor(rol, QColor(tema["acento"]))
+    app.setPalette(paleta)
     log_info(f"Tema aplicado: {tema['nombre']}")
     return tema
