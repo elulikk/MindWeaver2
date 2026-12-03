@@ -127,8 +127,8 @@ class EtiquetaNodo(QGraphicsTextItem):
             if not con_ctrl or int(evento.key()) in TECLAS_CTRL_DE_TEXTO:
                 evento.accept()
                 return True
-        # Qt le pasa el Tab directo al texto (insertaría un tabulador): se ataja acá.
-        if evento.type() == QEvent.KeyPress and evento.key() == Qt.Key_Tab and self.editando:
+        # Qt le pasa el Tab (y Shift+Tab) directo al texto (insertaría un tabulador): se ataja acá.
+        if evento.type() == QEvent.KeyPress and evento.key() in (Qt.Key_Tab, Qt.Key_Backtab) and self.editando:
             self.keyPressEvent(evento)
             return True
         return super().sceneEvent(evento)
@@ -141,6 +141,11 @@ class EtiquetaNodo(QGraphicsTextItem):
             # Tab mientras se escribe: termina y crea un hijo (como en los editores de mapas mentales).
             self.terminar_edicion()
             escena.agregar_hijo(self.nodo)
+            return
+        if tecla == Qt.Key_Backtab and isinstance(escena, EscenaMapa):
+            # Shift+Tab mientras se escribe: termina y le agrega un padre.
+            self.terminar_edicion()
+            escena.agregar_padre(self.nodo)
             return
         if enter and con_ctrl and isinstance(escena, EscenaMapa):
             self.terminar_edicion()
@@ -571,6 +576,48 @@ class EscenaMapa(QGraphicsScene):
             nuevo.etiqueta.empezar_edicion()
         return nuevo
 
+    def agregar_padre(self, nodo: NodoMapa, editar: bool = True) -> NodoMapa | None:
+        """Mete un nodo nuevo entre `nodo` y su padre; si `nodo` es suelto, el nuevo queda como su padre.
+
+        La rama de `nodo` se corre hacia afuera para hacerle lugar. La idea central no lleva padre (None).
+        """
+        if nodo.es_raiz or nodo.scene() is not self:
+            return None
+        padre = self.padre_de(nodo)
+        if padre is not None:
+            hacia_derecha = nodo.centro().x() >= padre.centro().x()
+            conexion = next(c for c in nodo.conexiones if c.origen is padre and c.destino is nodo)
+            nuevo = self.insertar_nodo_en(conexion, editar=False)
+        else:
+            hacia_derecha = nodo.centro().x() >= self.raiz.centro().x()
+            nuevo = self.agregar_nodo("Nuevo nodo", nodo.centro())
+            self.conectar(nuevo, nodo)
+        # El nuevo ocupa el lugar del nodo y la rama se corre un paso hacia afuera.
+        paso = nuevo.rect().width() + SEPARACION_HORIZONTAL
+        y = nodo.centro().y() - nuevo.rect().height() / 2
+        if padre is not None:
+            x = nodo.pos().x() if hacia_derecha else nodo.pos().x() + nodo.rect().width() - nuevo.rect().width()
+            self._correr_rama(nodo, paso if hacia_derecha else -paso, {id(nuevo), id(padre)})
+        else:
+            x = nodo.pos().x() - paso if hacia_derecha else nodo.pos().x() + nodo.rect().width() + SEPARACION_HORIZONTAL
+        nuevo.setPos(x, y)
+        self._agrandar_para(nuevo.sceneBoundingRect())
+        self._seleccionar_solo(nuevo)
+        if editar:
+            nuevo.etiqueta.empezar_edicion()
+        return nuevo
+
+    def _correr_rama(self, nodo: NodoMapa, dx: float, excluidos: set[int]) -> None:
+        pendientes, vistos = [nodo], set(excluidos)
+        while pendientes:  # sin recursión: los mapas del 1 pueden tener ciclos
+            actual = pendientes.pop()
+            if id(actual) in vistos:
+                continue
+            vistos.add(id(actual))
+            actual.moveBy(dx, 0)
+            self._agrandar_para(actual.sceneBoundingRect())
+            pendientes.extend(self.hijos_de(actual))
+
     # --- dientes (archivos adjuntos a un nodo, `mininodes` del 1) ---
     def _todos_los_dientes(self) -> list[Any]:
         lista = self.extra_mapa.get("mininodes")
@@ -876,10 +923,15 @@ class VistaMapa(QGraphicsView):
             self.escena._seleccionar_solo(destino)
 
     def _nodo_en(self, posicion_vista) -> NodoMapa | None:
-        item = self.itemAt(posicion_vista)
-        while item is not None and not isinstance(item, NodoMapa):
-            item = item.parentItem()
-        return item
+        # No alcanza con itemAt: la línea guía termina justo bajo el cursor y queda encima del nodo.
+        for item in self.items(posicion_vista):
+            if item is self._linea_guia:
+                continue
+            while item is not None and not isinstance(item, NodoMapa):
+                item = item.parentItem()
+            if item is not None:
+                return item
+        return None
 
     def keyPressEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
         if self.conectando and evento.key() == Qt.Key_Escape:

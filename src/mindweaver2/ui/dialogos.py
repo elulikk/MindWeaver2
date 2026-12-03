@@ -68,9 +68,10 @@ def dialogo_atajos(filas: list[tuple[str, str]], parent: QWidget | None = None) 
     tabla = "| Acción | Atajo |\n|---|---|\n" + "\n".join(f"| {accion} | `{atajo}` |" for accion, atajo in filas)
     extras = (
         "\n\n**Además:** doble clic (o Enter) en un nodo abre su editor con todas sus opciones; "
-        "F2 edita solo el texto (Enter termina). Clic derecho en un nodo, una conexión o el lienzo vacío "
-        "abre su menú. "
-        "rueda del mouse para hacer zoom, botón del medio para mover el lienzo, clic del medio en una "
+        "F2 edita solo el texto (Enter termina); mientras escribís, Tab crea un hijo, Shift+Tab un padre y "
+        "Ctrl+Enter un hermano. Clic derecho en un nodo, una conexión o el lienzo vacío "
+        "abre su menú; «Conectar con otro nodo» espera el clic en el nodo destino (Escape cancela). "
+        "Rueda del mouse para hacer zoom, botón del medio para mover el lienzo, clic del medio en una "
         "pestaña para cerrarla, doble clic en la pestaña para renombrarla y clic derecho en cualquier "
         "botón de la ribbon para sumarlo a PRINCIPAL."
     )

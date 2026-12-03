@@ -6,6 +6,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 ## [Sin publicar]
 
 ### ✨ Agregado
+- 🌳 **Agregar padre** (Shift+Tab, clic derecho en el nodo o MAPA › Agregar padre): mete un nodo nuevo entre el nodo y su padre y corre la rama para hacerle lugar; a un nodo suelto le da padre. La idea central no lleva padre. Shift+Tab también anda mientras escribís en un nodo.
 - 📝 **Editor de nodo** (doble clic, Enter o MAPA › Abrir nodo), con todo lo que el nodo tenía en MindWeaver 1: título, **descripción en Markdown** con barra de formato (negrita, cursiva, tachado, subrayado, cita, enlace, listas, tareas, tabla, código, línea, título; Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+K) y modos Editar / Dividir / Vista previa; color (paleta, otro color o sin color), dificultad de 1 a 10 estrellas, tiempo estimado, completado, fijado, lógica de entrada (Y / O), orden de exportación y sus conexiones. Las flechas ◀ ▶ van al padre y a los hijos guardando al pasar. Ctrl+Enter guarda y cierra; si cancelás con cambios, pregunta.
 - 🦷 **Dientes** dentro del editor: archivos de texto pegados al nodo (scripts, notas, configs) que se crean, renombran (la extensión elige el ícono), editan, quitan y exportan a un archivo. Son los mismos del 1 y viajan en el archivo.
 - 🖱️ **Menús de clic derecho**: en un nodo (abrir, editar texto, agregar hijo / hermano / diente, conectar con otro nodo, completado, fijado, color, dificultad, copiar texto, eliminar), en varios nodos a la vez (completado, fijado, color y dificultad para todos), en una conexión (insertar un nodo en el medio, inalámbrica / con cable, eliminar) y en el lienzo vacío (nuevo nodo ahí, hijo de la idea central, seleccionar todo, ordenar, encuadrar).
@@ -27,6 +28,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - 🪟 La ventana tiene **esquinas redondeadas** y un borde fino del color del tema cuando no está maximizada (en Windows 11, con DWM: Aero Snap y el redimensionado siguen iguales). Maximizada, las esquinas van rectas. En Windows 10 queda el borde recto de antes.
 
 ### 🐛 Corregido
+- 🔗 **Conectar con otro nodo** no conectaba nunca: la punta de la línea punteada quedaba bajo el cursor, encima del nodo, y el clic «caía» en la línea. Ahora se ignora la línea guía al buscar el nodo destino.
 - 🖱️ El cursor de redimensionar (flechas) quedaba «pegado» en toda la ventana si el mouse entraba rápido desde el borde.
 - 🖱️ Cursores claros: mano sobre los nodos (cerrada al arrastrar) y cursor de texto al editar.
 - ⌨️ Mientras escribís en un nodo, Supr borra letras y no el nodo, y Tab ya no mete un tabulador.
