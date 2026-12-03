@@ -32,6 +32,14 @@ from PySide6.QtWidgets import (
     QStyleOptionGraphicsItem,
 )
 
+from mindweaver2.modules.mapa.botones_nodo import (
+    BotonesNodo,
+    PestaniaDiente,
+    ancho_deseado,
+    anchos_pestanias,
+    crear_pestanias,
+    distribuir_pestanias,
+)
 from mindweaver2.modules.mapa.decoraciones import crear_decoraciones
 
 FORMATO_MAPA = 2
@@ -60,6 +68,9 @@ TOKENS_POR_DEFECTO = {
     "raiz_texto": "#0b1216",
     "texto_suave": "#8892a0",
     "exito": "#2ecc71",
+    "diente": "#0ea5e9",
+    "peligro": "#ef4444",
+    "boton_nodo_texto": "#ffffff",
 }
 ALTO_INDICADORES = 18  # fila de íconos (completado, fijado, descripción…) bajo el texto
 ANCHO_CLIC_CONEXION = 12  # una conexión se puede clickear a esta distancia de la línea
@@ -285,6 +296,10 @@ class NodoMapa(QGraphicsRectItem):
         self.extra: dict[str, Any] = dict(extra or {})
         self.color_propio: QColor | None = None
         self.dientes = 0
+        self.dientes_info: list[dict[str, Any]] = []  # título e ícono de cada diente (para las minipestañas)
+        self.pestanias: list[PestaniaDiente] = []
+        self.alto_pestanias = 0.0
+        self.botones: BotonesNodo | None = None  # se crean la primera vez que pasa el mouse
         self._indicadores: list[tuple[str, str]] = []
         self._tokens = dict(TOKENS_POR_DEFECTO)
         self.tamanio_manual = bool(tamanio_manual)
@@ -292,8 +307,10 @@ class NodoMapa(QGraphicsRectItem):
             QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges
         )
         self.setCacheMode(QGraphicsItem.DeviceCoordinateCache)
+        self.setAcceptHoverEvents(True)
         self.setCursor(Qt.OpenHandCursor)
         self.manija = ManijaTamanio(self)
+        self.manija.setZValue(1)  # por encima de los botones del nodo: la esquina es para redimensionar
         self.etiqueta = EtiquetaNodo(texto, self)
         if es_raiz:
             fuente = QFont(self.etiqueta.font())
@@ -346,8 +363,6 @@ class NodoMapa(QGraphicsRectItem):
             indicadores.append(("📌", "texto_suave"))
         if descripcion:
             indicadores.append(("📝", "texto_suave"))
-        if self.dientes:
-            indicadores.append((f"🦷{self.dientes}", "texto_suave"))
         if self.tiempo:
             indicadores.append((f"⏱{self.tiempo} min", "texto_suave"))
         self._indicadores = indicadores
@@ -407,9 +422,19 @@ class NodoMapa(QGraphicsRectItem):
             area = etiqueta.boundingRect()
             ancho, alto = max(area.width(), 40) + 2 * relleno, area.height() + 2 * relleno + alto_extra
         self.prepareGeometryChange()
+        if self.pestanias:  # minipestañas de los dientes, al pie (el nodo se estira para que entren)
+            anchos = anchos_pestanias(self, self.pestanias)
+            if pedido is None:
+                ancho = max(ancho, ancho_deseado(anchos, ANCHO_MAXIMO_TEXTO + 2 * relleno))
+            self.alto_pestanias = distribuir_pestanias(self.pestanias, anchos, ancho, alto - relleno / 2)
+            alto += self.alto_pestanias - relleno / 2
+        else:
+            self.alto_pestanias = 0.0
         self.setRect(0, 0, ancho, alto)
         etiqueta.setPos(relleno, relleno)
         self.manija.reubicar()
+        if self.botones is not None and self.botones.isVisible():
+            self.botones.ubicar()
         for conexion in self.conexiones:
             conexion.actualizar()
 
@@ -465,6 +490,8 @@ class NodoMapa(QGraphicsRectItem):
         painter.setFont(fuente)
         x = self.rect().left() + self.RELLENO
         y = self.rect().bottom() - self.RELLENO / 2 - ALTO_INDICADORES + 2
+        if self.alto_pestanias:
+            y = self.rect().bottom() - self.alto_pestanias - ALTO_INDICADORES + 2
         medidas = painter.fontMetrics()
         for texto, token in self._indicadores:
             color = self._tokens["raiz_texto"] if self.es_raiz else self._tokens.get(token, self._tokens["nodo_texto"])
@@ -472,6 +499,40 @@ class NodoMapa(QGraphicsRectItem):
             ancho = medidas.horizontalAdvance(texto)
             painter.drawText(QRectF(x, y, ancho + 2, ALTO_INDICADORES), Qt.AlignLeft | Qt.AlignVCenter, texto)
             x += ancho + 8
+
+    # --- dientes como minipestañas ---
+    def poner_dientes(self, dientes: list[dict[str, Any]]) -> None:
+        """Muestra estos dientes (los del mapa con `parentId` de este nodo) como pestañitas al pie."""
+        self.dientes = len(dientes)
+        self.dientes_info = [{"title": d.get("title"), "icon": d.get("icon")} for d in dientes]
+        escena = self.scene()
+        for pestania in self.pestanias:
+            if escena is not None:
+                escena.removeItem(pestania)
+            else:
+                pestania.setParentItem(None)
+        self.pestanias = crear_pestanias(self, self.dientes_info)
+        self.refrescar()
+
+    # --- botones al pasar el mouse (como en MindWeaver 1) ---
+    def mostrar_botones(self) -> None:
+        if self.botones is None:
+            self.botones = BotonesNodo(self)
+        self.setZValue(2)  # por encima de los vecinos, para que los botones no queden tapados
+        self.botones.mostrar()
+
+    def ocultar_botones(self) -> None:
+        self.setZValue(0)
+        if self.botones is not None:
+            self.botones.hide()
+
+    def hoverEnterEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self.mostrar_botones()
+        super().hoverEnterEvent(evento)
+
+    def hoverLeaveEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
+        self.ocultar_botones()
+        super().hoverLeaveEvent(evento)
 
     def mousePressEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
         if evento.button() == Qt.LeftButton and not self.etiqueta.editando and not self.fijado:
@@ -561,6 +622,8 @@ class ConexionMapa(QGraphicsPathItem):
 class EscenaMapa(QGraphicsScene):
     # Un nodo pidió abrir su editor (doble clic). La vista lo atiende.
     abrir_nodo_pedido = Signal(object)
+    # Un botón o minipestaña pidió el editor en la pestaña Dientes: (nodo, índice del diente; -1 = uno nuevo).
+    abrir_dientes_pedido = Signal(object, int)
 
     def __init__(self, datos: dict[str, Any] | None = None) -> None:
         super().__init__(-MARGEN_ESCENA, -MARGEN_ESCENA, 2 * MARGEN_ESCENA, 2 * MARGEN_ESCENA)
@@ -790,8 +853,7 @@ class EscenaMapa(QGraphicsScene):
     def reemplazar_dientes(self, nodo: NodoMapa, dientes: list[dict[str, Any]]) -> None:
         """Deja al nodo con exactamente estos dientes (los nuevos reciben id)."""
         if not dientes and not es_id(nodo.extra.get("id")):
-            nodo.dientes = 0
-            nodo.refrescar()
+            nodo.poner_dientes([])
             return
         id_nodo = self.id_de(nodo)
         otros = [m for m in self._todos_los_dientes() if not (isinstance(m, dict) and m.get("parentId") == id_nodo)]
@@ -807,21 +869,19 @@ class EscenaMapa(QGraphicsScene):
             diente.setdefault("pos", {"x": 0, "y": 0})
             propios.append(diente)
         self.extra_mapa["mininodes"] = otros + propios
-        nodo.dientes = len(propios)
-        nodo.refrescar()
+        nodo.poner_dientes(propios)
 
     def _contar_dientes(self) -> None:
-        cuenta: dict[int, int] = {}
+        por_nodo: dict[int, list[dict[str, Any]]] = {}
         for diente in self._todos_los_dientes():
             if isinstance(diente, dict) and es_id(diente.get("parentId")):
-                cuenta[diente["parentId"]] = cuenta.get(diente["parentId"], 0) + 1
-        if not cuenta:
+                por_nodo.setdefault(diente["parentId"], []).append(diente)
+        if not por_nodo:
             return
         for nodo in self._nodos:
-            cantidad = cuenta.get(nodo.extra.get("id"), 0) if es_id(nodo.extra.get("id")) else 0
-            if cantidad:
-                nodo.dientes = cantidad
-                nodo.refrescar()
+            propios = por_nodo.get(nodo.extra.get("id"), []) if es_id(nodo.extra.get("id")) else []
+            if propios:
+                nodo.poner_dientes(propios)
 
     # --- ordenar ---
     def ordenar(self) -> int:
@@ -1012,6 +1072,7 @@ class VistaMapa(QGraphicsView):
         self._conectando_desde: NodoMapa | None = None
         self._linea_guia: QGraphicsLineItem | None = None
         escena.abrir_nodo_pedido.connect(self._abrir_despues)
+        escena.abrir_dientes_pedido.connect(self._abrir_dientes_despues)
         self.centerOn(escena.raiz)
 
     # --- editor de nodo y menú contextual ---
@@ -1019,15 +1080,34 @@ class VistaMapa(QGraphicsView):
         # Se abre al terminar el evento del mouse: si no, el soltar del doble clic queda en el aire.
         QTimer.singleShot(0, lambda: self.abrir_nodo(nodo))
 
-    def abrir_nodo(self, nodo: NodoMapa | None = None, pestania: str | None = None, nuevo_diente: bool = False) -> bool:
-        """Abre el editor del nodo (o del elegido). Devuelve False si no hay nodo."""
+    def _abrir_dientes_despues(self, nodo: NodoMapa, indice: int) -> None:
+        if indice < 0:
+            QTimer.singleShot(0, lambda: self.abrir_nodo(nodo, pestania="dientes", nuevo_diente=True))
+        else:
+            QTimer.singleShot(0, lambda: self.abrir_nodo(nodo, pestania="dientes", diente=indice))
+
+    def abrir_nodo(
+        self,
+        nodo: NodoMapa | None = None,
+        pestania: str | None = None,
+        nuevo_diente: bool = False,
+        diente: int | None = None,
+    ) -> bool:
+        """Abre el editor del nodo (o del elegido); `diente` elige ese diente en la pestaña Dientes.
+
+        Devuelve False si no hay nodo.
+        """
         nodo = nodo or self.escena.seleccionado()
         if nodo is None or nodo.scene() is not self.escena:
             return False
+        self.crear_dialogo(nodo, pestania, nuevo_diente, diente).exec()
+        return True
+
+    def crear_dialogo(self, nodo: NodoMapa, pestania: str | None = None, nuevo_diente: bool = False,
+                      diente: int | None = None):
         from mindweaver2.modules.mapa.editor_nodo import DialogoNodo  # evita la importación circular
 
-        DialogoNodo(self.escena, nodo, self.window(), pestania=pestania, nuevo_diente=nuevo_diente).exec()
-        return True
+        return DialogoNodo(self.escena, nodo, self.window(), pestania=pestania, nuevo_diente=nuevo_diente, diente=diente)
 
     def contextMenuEvent(self, evento) -> None:  # noqa: N802 (API de Qt)
         item = self.itemAt(evento.pos())

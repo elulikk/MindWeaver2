@@ -51,6 +51,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "cat_obsoleto": "#ca8a04",
         "cat_seguridad": "#9333ea",
         "cat_otro": "#52525b",
+        "diente": "#0ea5e9",
+        "peligro": "#ef4444",
+        "boton_nodo_texto": "#ffffff",
     },
     "claro": {
         "nombre": "Claro",
@@ -84,6 +87,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "cat_obsoleto": "#a16207",
         "cat_seguridad": "#7e22ce",
         "cat_otro": "#52525b",
+        "diente": "#0284c7",
+        "peligro": "#dc2626",
+        "boton_nodo_texto": "#ffffff",
     },
 }
 TEMA_POR_DEFECTO = "oscuro"
