@@ -23,11 +23,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - 🎯 Las conexiones se pueden clickear aunque el mouse no esté justo sobre la línea.
 - ⚡ Rendimiento para mapas grandes: alejados, los nodos se dibujan simplificados; se cachean como imagen; el lienzo crece solo y el zoom llega más lejos (1%). 3000 nodos se arman en ~1 s y se mueven fluidos.
 - 📝 Los textos largos de los nodos se cortan en varias líneas.
+- 🪟 La ventana tiene **esquinas redondeadas** y un borde fino del color del tema cuando no está maximizada (en Windows 11, con DWM: Aero Snap y el redimensionado siguen iguales). Maximizada, las esquinas van rectas. En Windows 10 queda el borde recto de antes.
 
 ### 🐛 Corregido
 - 🖱️ El cursor de redimensionar (flechas) quedaba «pegado» en toda la ventana si el mouse entraba rápido desde el borde.
 - 🖱️ Cursores claros: mano sobre los nodos (cerrada al arrastrar) y cursor de texto al editar.
 - ⌨️ Mientras escribís en un nodo, Supr borra letras y no el nodo, y Tab ya no mete un tabulador.
+- 📐 Barra de título alineada: el logo con «MindWeaver 2 v0.2.0», las pestañas de la ribbon, el buscador y los botones minimizar / maximizar / cerrar quedan centrados en la misma línea (el logo quedaba muy abajo y los botones, corridos).
 - ✨ El halo de selección ya no deja rastros al mover un nodo.
 - 🌳 Borrar ramas muy profundas o con ciclos (mapas del 1) ya no puede colgarse.
 
